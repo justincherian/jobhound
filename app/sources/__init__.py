@@ -9,6 +9,8 @@ from app.sources.lever import LeverAdapter
 from app.sources.indeed import IndeedAdapter
 from app.sources.watchlist import WatchlistAdapter
 from app.sources.workday import WorkdayAdapter
+from app.sources.job_apis import AdzunaAdapter, CareerOneStopAdapter, USAJobsAdapter
+from app.sources.more_ats import BambooHRAdapter, RecruiteeAdapter, SmartRecruitersAdapter, WorkableAdapter
 
 ADAPTERS: dict[str, type[SourceAdapter]] = {
     "greenhouse": GreenhouseAdapter,
@@ -17,7 +19,16 @@ ADAPTERS: dict[str, type[SourceAdapter]] = {
     "workday": WorkdayAdapter,
     "indeed": IndeedAdapter,
     "watchlist_html": WatchlistAdapter,
+    "smartrecruiters": SmartRecruitersAdapter,
+    "workable": WorkableAdapter,
+    "recruitee": RecruiteeAdapter,
+    "bamboohr": BambooHRAdapter,
+    "adzuna": AdzunaAdapter,
+    "careeronestop": CareerOneStopAdapter,
+    "usajobs": USAJobsAdapter,
 }
+JOB_API_TYPES = ("adzuna", "careeronestop", "usajobs")
+AGGREGATOR_SOURCE_TYPES = ("indeed",) + JOB_API_TYPES
 
 
 def register(cls: type[SourceAdapter]) -> type[SourceAdapter]:

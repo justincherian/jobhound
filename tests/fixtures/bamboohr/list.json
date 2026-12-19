@@ -1,0 +1,4 @@
+{"meta": {"totalCount": 2}, "result": [
+ {"id": "31", "jobOpeningName": "Network Administrator", "departmentId": "4", "departmentLabel": "IT", "employmentStatusLabel": "Full-Time",
+  "location": {"city": "Sacramento", "state": "California"}, "isRemote": false},
+ {"id": "32", "jobOpeningName": "Payroll Specialist", "departmentLabel": "Finance", "location": {"city": "Sacramento", "state": "California"}, "isRemote": false}]}

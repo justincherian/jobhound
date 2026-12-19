@@ -1,0 +1,4 @@
+{"JobCount": "2", "Jobs": [
+ {"JvId": "C1A2B3", "JobTitle": "Network Engineer II", "Company": "Valley Transit", "DatePosted": "12/16/2026",
+  "URL": "https://boards.greenhouse.io/valleytransit/jobs/555", "Location": "Sacramento, CA", "Fc": "False"},
+ {"JvId": "C4D5E6", "JobTitle": "Line Cook", "Company": "Diner", "DatePosted": "12/16/2026", "URL": "https://example.org/job", "Location": "Sacramento, CA"}]}

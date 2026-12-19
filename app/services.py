@@ -18,6 +18,7 @@ from app.models import LlmQueue, RunLog, SearchProfile, Source
 from app.pipeline.matching import enqueue, match_profile
 from app.pipeline.prefilter import build_prefilter
 from app.pipeline.runner import run_source
+from app.sources import JOB_API_TYPES
 
 INDEED_MAX_TERMS = 8
 
@@ -53,6 +54,8 @@ async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fe
         prefilter = build_prefilter([profile])
         sources = [(x.id, x.type) for x in _sources_for(s) if source_types is None or x.type in source_types]
         indeed_q = indeed_query_for(profile)
+        api_queries = list((profile.keywords or {}).get("titles", []))
+        api_locations = list((profile.filters or {}).get("locations") or [])  # none -> nationwide
         run = RunLog(kind="profile", profile_id=profile_id, trigger=trigger, started_at=fetcher.clock.now())
         s.add(run)
         s.flush()
@@ -61,7 +64,10 @@ async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fe
     if progress:
         progress("scraping", 0, len(sources))
     for n_done, (sid, stype) in enumerate(sources, start=1):
-        if stype == "indeed":
+        if stype in JOB_API_TYPES:
+            r = await _run_with_params(sm, fetcher, sid, prefilter, trigger, profile_id,
+                                       {"queries": api_queries, "locations": api_locations})
+        elif stype == "indeed":
             r = await _run_indeed(sm, fetcher, sid, prefilter, indeed_q, trigger, profile_id)
         else:
             r = await run_source(sm, fetcher, sid, prefilter=prefilter, trigger=trigger, profile_id=profile_id)
@@ -105,6 +111,19 @@ async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fe
         run.jobs_merged = summary["jobs_merged"]
         run.blocked_domains = summary["blocked_domains"]
     return summary
+
+
+async def _run_with_params(sm, fetcher, sid, prefilter, trigger, profile_id, runtime: dict):
+    """Job APIs search with the profile's own titles and location for this run (not persisted)."""
+    with session_scope(sm) as s:
+        src = s.get(Source, sid)
+        original = dict(src.config or {})
+        src.config = {**original, **{k: v for k, v in runtime.items() if k not in original}}
+    try:
+        return await run_source(sm, fetcher, sid, prefilter=prefilter, trigger=trigger, profile_id=profile_id)
+    finally:
+        with session_scope(sm) as s:
+            s.get(Source, sid).config = original
 
 
 async def _run_indeed(sm, fetcher, sid, prefilter, query, trigger, profile_id):

@@ -56,6 +56,8 @@ class Company(Base):
     ats_slug: Mapped[str | None] = mapped_column(String(200))
     on_watchlist: Mapped[bool] = mapped_column(Boolean, default=False)
     excluded: Mapped[bool] = mapped_column(Boolean, default=False)
+    origin: Mapped[str | None] = mapped_column(String(16))  # seed|user|bulk|discovered
+    discovered_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
 
 
 # ---------------------------------------------------------------- jobs

@@ -28,6 +28,13 @@ SYNTHETIC = {
     "workday": {"list": "workday/list_p1.json", "detail": "workday/detail_R1001.json"},
     "indeed": {"list": "indeed/search_full.html", "detail": "indeed/viewjob.html"},
     "watchlist_html": {"list": "watchlist/careers.html"},
+    "smartrecruiters": {"list": "smartrecruiters/list.json", "detail": "smartrecruiters/detail.json"},
+    "workable": {"list": "workable/account.json"},
+    "recruitee": {"list": "recruitee/offers.json"},
+    "bamboohr": {"list": "bamboohr/list.json", "detail": "bamboohr/detail.json"},
+    "adzuna": {"list": "adzuna/search.json"},
+    "careeronestop": {"list": "careeronestop/search.json"},
+    "usajobs": {"list": "usajobs/search.json"},
 }
 
 

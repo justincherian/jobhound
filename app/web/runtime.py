@@ -234,6 +234,32 @@ def _start_score_task(self: "Runtime", job_id: int, profile_ids: list[int], labe
     return t
 
 
+def _start_bulk_import_task(self: "Runtime", entries: list[tuple[str, str]]):
+    from app.seed import import_companies
+
+    reg = self.registry
+    t = reg.start("import", f"Importing {len(entries)} companies")
+
+    async def go() -> None:
+        f = self.fetcher()
+        try:
+            st = await import_companies(self.sm, f, entries,
+                                        progress=lambda d, n: reg.stage(t.id, "detecting", done=d, total=n))
+            reg.finish(t.id, ok=True, result_url="/companies", result_label="See companies",
+                       message=f"{st['resolved']} with a job board, {st['careers_page_only']} watched as careers pages"
+                               + (f", {st['failed']} couldn't be checked" if st["failed"] else "")
+                               + (f", {st['no_url']} without a URL" if st["no_url"] else ""))
+        except Exception as e:
+            reg.finish(t.id, ok=False, message=f"Unexpected error ({type(e).__name__})")
+        finally:
+            await f.aclose()
+
+    self.spawn(go())
+    t.retry = lambda: self.start_bulk_import_task(entries)
+    return t
+
+
+Runtime.start_bulk_import_task = _start_bulk_import_task  # type: ignore[attr-defined]
 Runtime.start_search_task = _start_search_task  # type: ignore[attr-defined]
 Runtime.start_score_task = _start_score_task  # type: ignore[attr-defined]
 

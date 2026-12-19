@@ -11,8 +11,8 @@ from typing import Any, Callable, ClassVar
 from app.fetch.fetcher import Fetcher
 from app.fetch.limits import DomainKind
 
-ATS_TYPES = ("greenhouse", "lever", "ashby", "workday")
-AGGREGATOR_TYPES = ("indeed",)
+ATS_TYPES = ("greenhouse", "lever", "ashby", "workday", "smartrecruiters", "workable", "recruitee", "bamboohr")
+AGGREGATOR_TYPES = ("indeed", "adzuna", "careeronestop", "usajobs")
 
 # title, location -> keep?
 PreFilter = Callable[[str, str], bool]

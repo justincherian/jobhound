@@ -157,6 +157,12 @@ Each adapter implements `discover(params) -> list[RawJob]` and returns normalize
 5. **Indeed (aggregator):** public search result pages only, under the aggregator limits in §4. Parse title, company, location, snippet, and link. Fetch the full description only for postings that pass the pre-filter, and count each fetch against the budget. If Indeed starts blocking, the circuit breaker handles it; don't escalate techniques.
 6. **Watchlist HTML:** for companies with no known ATS, fetch the careers page once a day, extract job links and titles generically (anchor text plus URL patterns), and fetch details only for keyword matches.
 
+**Added 2026-12-20 (Justin: "an at-home aggregator of aggregators", for anyone's resume, any field, any place; official APIs only, never evading a site's restrictions):**
+7. **More ATS job APIs:** SmartRecruiters, Workable, Recruitee, BambooHR (public posting APIs).
+8. **Official job-search APIs:** Adzuna, CareerOneStop (US Dept. of Labor) and USAJobs, searched with each person's own titles near each of their locations (nationwide when none). Aggregator tier (60/day per API). Free developer keys in the env file; a source without its key sends nothing.
+9. **Discovery loop:** employers whose API-result links point at a supported ATS board are added to the watchlist automatically (no extra requests; ≤ 25/day).
+10. **Bulk company import** (UI and `jobhound import-companies`): one per line, ATS detected per company.
+
 **ATS auto-detection:** given a company careers URL, detect Greenhouse, Lever, Ashby, or Workday from the page HTML and links, then store `ats_type` and `ats_slug`. The UI lets the user add a company by URL and then shows the detected ATS.
 
 **Pre-filter before any detail fetch:** match the title against the active profiles' keyword lists, plus the location filter. This saves most of the request budget.

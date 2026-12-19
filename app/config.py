@@ -71,6 +71,15 @@ class Settings(BaseSettings):
     rank_llm_weight: float = 0.7
     rank_embed_weight: float = 30.0
 
+    # --- official job-search APIs (Justin, 2026-12-20); each source stays off until its key is set ---
+    adzuna_app_id: str = ""
+    adzuna_app_key: SecretStr = SecretStr("")
+    careeronestop_user_id: SecretStr = SecretStr("")
+    careeronestop_token: SecretStr = SecretStr("")
+    usajobs_api_key: SecretStr = SecretStr("")
+    # discovery: employers seen in API results that use a supported ATS are added automatically
+    discovery_max_new_per_day: int = Field(25, ge=0, le=100)
+
     # --- cover letters (§8) ---
     banned_phrases: list[str] = [
         "I am writing to express my interest", "passionate", "thrilled", "perfect fit", "synergy",

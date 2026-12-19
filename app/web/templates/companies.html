@@ -20,11 +20,18 @@
     <button>Exclude</button>
   </form>
 </div>
+<form method="post" action="/companies/bulk" class="card">
+  <div class="card-head"><h3>Import many companies</h3><span class="faint small">up to 500 at a time</span></div>
+  <label>One per line: <code>Company | https://careers-page</code>, or just a careers or job-board URL
+    <textarea name="text" rows="5" placeholder="Kestrel Robotics | https://kestrel.example/careers&#10;https://jobs.lever.co/zephyr-motors&#10;https://acme.wd1.myworkdayjobs.com/External"></textarea></label>
+  <button class="primary">Import and detect job boards</button>
+  <span class="faint small">Links that already point at a job board need no request; others cost one careers-page visit each.</span>
+</form>
 <div class="list section">
 {% for c in companies %}
   <div class="list-row">
     <div class="main">
-      <div class="title">{{ c.name }} {% if c.excluded %}<span class="badge bad">excluded</span>{% endif %}</div>
+      <div class="title">{{ c.name }} {% if c.excluded %}<span class="badge bad">excluded</span>{% endif %}{% if c.origin == 'discovered' %}<span class="badge accent" title="found through a job-search API result">discovered</span>{% endif %}</div>
       <div class="meta">{% if c.careers_url %}<a href="{{ c.careers_url|safe_href }}" rel="noopener noreferrer" target="_blank">{{ c.careers_url[:70] }}</a>{% else %}No careers URL{% endif %}</div>
     </div>
     <div>{% if c.ats_type %}<span class="badge ok">{{ c.ats_type }}</span> <code>{{ c.ats_slug }}</code>{% elif c.on_watchlist %}<span class="badge warn">unresolved: careers page only</span>{% endif %}</div>

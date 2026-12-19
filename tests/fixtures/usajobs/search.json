@@ -1,0 +1,6 @@
+{"SearchResult": {"SearchResultCount": 1, "SearchResultItems": [{"MatchedObjectId": "800001", "MatchedObjectDescriptor": {
+  "PositionID": "VA-27-0001", "PositionTitle": "IT Specialist (Network)", "OrganizationName": "Department of Veterans Affairs",
+  "PositionURI": "https://www.usajobs.gov/job/800001", "PositionLocationDisplay": "Mather, California",
+  "PositionRemuneration": [{"MinimumRange": "98000", "MaximumRange": "127000", "RateIntervalCode": "PA"}],
+  "PublicationStartDate": "2026-12-12T00:00:00.0000", "QualificationSummary": "One year of specialized experience…",
+  "UserArea": {"Details": {"JobSummary": "Maintain the medical center network."}}}}]}}

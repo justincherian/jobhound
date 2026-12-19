@@ -28,6 +28,7 @@ STAGES = {
     "tailoring": "Proposing edits",
     "scraping": "Searching job sources",
     "matching": "Ranking against the resume",
+    "detecting": "Finding each company's job board",
     "done": "Done",
     "failed": "Failed",
     "waiting": "Waiting for the GPU PC",

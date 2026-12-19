@@ -133,7 +133,7 @@ def cmd_detect(args: argparse.Namespace, settings: Settings) -> int:
 
 # ------------------------------------------------------------------ fixtures (P9, used in §15 D4)
 def _rec_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("source", choices=["greenhouse", "lever", "ashby", "workday", "indeed", "watchlist_html"])
+    p.add_argument("source", choices=sorted(__import__("app.sources", fromlist=["x"]).ADAPTERS))
     p.add_argument("--param", action="append", default=[], metavar="KEY=VALUE",
                    help="adapter params, e.g. slug=acme, host=x.wd1.myworkdayjobs.com, site=External, "
                         "careers_url=https://..., queries=lidar")
@@ -147,14 +147,14 @@ def cmd_record(args: argparse.Namespace, settings: Settings) -> int:
     params: dict[str, Any] = {}
     for kv in args.param:
         k, _, v = kv.partition("=")
-        params[k] = [x for x in v.split(",") if x] if k == "queries" else v
+        params[k] = [x for x in v.split(";") if x] if k in ("queries", "locations") else v
     sm = _runtime(settings)
     emit(asyncio.run(record(settings, sm, args.source, params, cap=args.max_requests)), args.summary_json)
     return 0
 
 
 def _diff_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("source", choices=["greenhouse", "lever", "ashby", "workday", "indeed", "watchlist_html"])
+    p.add_argument("source", choices=sorted(__import__("app.sources", fromlist=["x"]).ADAPTERS))
 
 
 @register("fixture-diff", "compare recorded response shapes with the synthetic fixtures (field paths only)", _diff_args)
@@ -185,4 +185,27 @@ def cmd_rematch(args: argparse.Namespace, settings: Settings) -> int:
         st = match_profile(sm, settings, get_embedder(settings), pid, now=RealClock().now())
         out[pid] = {"passed_filters": st.passed_filters, "queued_for_llm": st.queued_for_llm, "cancelled": st.cancelled}
     emit({"profiles": out}, args.summary_json)
+    return 0
+
+
+# ------------------------------------------------------------------ bulk company import
+def _ic_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("path", help="text file: one per line, 'Company | https://careers-url' or just a URL")
+
+
+@register("import-companies", "add many companies to the watchlist and detect their job boards", _ic_args)
+def cmd_import_companies(args: argparse.Namespace, settings: Settings) -> int:
+    from pathlib import Path
+
+    from app.fetch.fetcher import Fetcher
+    from app.seed import import_companies, parse_bulk
+
+    sm = _runtime(settings)
+    entries = parse_bulk(Path(args.path).read_text())
+
+    async def go():
+        async with Fetcher(settings, sm) as f:
+            return await import_companies(sm, f, entries)
+
+    emit({"entries": len(entries), **asyncio.run(go())}, args.summary_json)
     return 0

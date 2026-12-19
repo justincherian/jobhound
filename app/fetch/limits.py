@@ -60,7 +60,12 @@ FORBIDDEN_HOST_SUFFIXES: Final = ("linkedin.com", "lnkd.in", "licdn.com")  # §0
 AGGREGATOR_HOST_SUFFIXES: Final = ("indeed.com", "glassdoor.com", "ziprecruiter.com", "monster.com",
                                    "simplyhired.com", "careerbuilder.com", "dice.com", "builtin.com",
                                    "wellfound.com", "angel.co")
-ATS_HOST_SUFFIXES: Final = ("boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "myworkdayjobs.com")
+ATS_HOST_SUFFIXES: Final = ("boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "myworkdayjobs.com",
+                             "api.smartrecruiters.com", "apply.workable.com", "recruitee.com", "bamboohr.com")
+# Official job-search APIs: aggregator tier (60/day, 4-8 s), whatever the adapter claims.
+JOB_API_HOSTS: Final = ("api.adzuna.com", "api.careeronestop.org", "data.usajobs.gov")
+# APIs whose terms require the registered contact email as the User-Agent.
+UA_EMAIL_HOSTS: Final = ("data.usajobs.gov",)
 
 
 def _host_matches(host: str, suffixes: tuple[str, ...]) -> bool:
@@ -73,7 +78,7 @@ def is_forbidden_host(host: str) -> bool:
 
 
 def effective_kind(host: str, claimed: str) -> str:
-    if _host_matches(host, AGGREGATOR_HOST_SUFFIXES):
+    if _host_matches(host, AGGREGATOR_HOST_SUFFIXES) or _host_matches(host, JOB_API_HOSTS):
         return "aggregator"
     if claimed == "ats" and not _host_matches(host, ATS_HOST_SUFFIXES):
         return "watchlist"

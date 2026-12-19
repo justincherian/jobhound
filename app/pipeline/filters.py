@@ -17,6 +17,15 @@ from app.pipeline.normalize import basic_norm, norm_company, norm_title, parse_l
 from app.pipeline.prefilter import expand_keyword, location_rule, phrase_in
 
 
+def _near_ok(near: str, filters: dict[str, Any]) -> bool:
+    from app.sources.job_apis import area
+
+    places = {area(l) for l in filters.get("locations") or []}
+    if not places:
+        return True  # no location filter on this profile
+    return near in places or (near == "" and bool(filters.get("remote_ok")))
+
+
 @dataclass
 class FilterResult:
     passed: bool
@@ -37,7 +46,10 @@ def apply_filters(job: Job, company: Company | None, filters: dict[str, Any], ke
         r.reasons.append("excluded_company")
     # location / remote
     loc = parse_location(job.location_raw)
-    if loc.unknown:
+    near = (job.raw or {}).get("near") if isinstance(job.raw, dict) else None
+    if near is not None and _near_ok(near, filters):
+        pass  # found by a job API searching within 50 miles of one of this profile's places
+    elif loc.unknown:
         r.notes.append("location_unknown")
     elif not location_rule(filters).allows(job.location_raw):
         r.reasons.append("location")

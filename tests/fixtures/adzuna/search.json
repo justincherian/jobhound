@@ -1,0 +1,8 @@
+{"count": 2, "mean": 140000, "results": [
+ {"id": "4900000001", "title": "Network Engineer", "description": "Design and support enterprise networks (snippet)…",
+  "redirect_url": "https://www.adzuna.com/land/ad/4900000001?se=x", "created": "2026-12-14T09:00:00Z",
+  "company": {"display_name": "Riverside Health"}, "location": {"display_name": "Roseville, Placer County", "area": ["US", "California", "Placer County", "Roseville"]},
+  "salary_min": 110000, "salary_max": 140000, "salary_is_predicted": "0", "contract_time": "full_time"},
+ {"id": "4900000002", "title": "Senior Network Engineer", "description": "Snippet…", "redirect_url": "https://jobs.lever.co/acmenet/abc-123",
+  "created": "2026-12-15T09:00:00Z", "company": {"display_name": "AcmeNet"}, "location": {"display_name": "Sacramento, California"},
+  "salary_min": 150000, "salary_max": 150000, "salary_is_predicted": "1"}]}

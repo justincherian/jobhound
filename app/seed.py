@@ -46,9 +46,14 @@ def source_params(c: Company) -> tuple[str, dict[str, Any], str] | None:
     if c.ats_type == "workday" and c.ats_slug and "/" in c.ats_slug:
         host, site = c.ats_slug.split("/", 1)
         return "workday", {"host": host, "site": site, "company": c.name}, host
-    if c.ats_type in ("greenhouse", "lever", "ashby") and c.ats_slug:
-        dom = {"greenhouse": "boards-api.greenhouse.io", "lever": "api.lever.co", "ashby": "api.ashbyhq.com"}[c.ats_type]
-        return c.ats_type, {"slug": c.ats_slug, "company": c.name}, dom
+    if c.ats_type and c.ats_slug and c.ats_type != "workday":
+        from app.sources import ADAPTERS
+
+        cls = ADAPTERS.get(c.ats_type)
+        if cls is None:
+            return None
+        params = {"slug": c.ats_slug, "company": c.name}
+        return c.ats_type, params, cls.domain_for(params)
     return None
 
 
@@ -192,4 +197,85 @@ async def detect_watchlist(sm: sessionmaker[Session], fetcher, *, only_unresolve
                 stats["unresolved"] += 1
             sync_company_sources(s, c)
     stats["how"] = hows  # type: ignore[assignment]
+    return stats
+
+
+def parse_bulk(text: str) -> list[tuple[str, str]]:
+    """Lines 'Company | https://careers...', 'https://careers...' or 'Company'. -> [(name, url)]"""
+    from urllib.parse import urlsplit
+
+    out: list[tuple[str, str]] = []
+    for line in (text or "").splitlines():
+        line = line.strip().strip(",")
+        if not line or line.startswith("#"):
+            continue
+        name, url = "", ""
+        if "|" in line:
+            name, url = (x.strip() for x in line.split("|", 1))
+        elif line.lower().startswith(("http://", "https://")):
+            url = line
+        else:
+            name = line
+        if url and not url.lower().startswith(("http://", "https://")):
+            url = "https://" + url
+        if url and not name:
+            from app.sources.detect import detect_from_text
+
+            d = detect_from_text(url)
+            if d is not None:  # a job-board link names the company in its slug
+                slug = d.slug.split("/")[-1] if d.ats_type != "workday" else d.params.get("tenant", d.slug)
+                out.append((slug.replace("-", " ").replace("_", " ").title()[:200], url))
+                continue
+            host = (urlsplit(url).hostname or "").lower()
+            parts = [p for p in host.split(".") if p not in ("www", "careers", "jobs", "com", "io", "ai", "co", "org", "net")]
+            name = (parts[0] if parts else host).replace("-", " ").title()
+        if name:
+            out.append((name[:200], url))
+    return out
+
+
+async def import_companies(sm: sessionmaker[Session], fetcher, entries: list[tuple[str, str]], *,
+                           progress=None) -> dict[str, int]:
+    """Add companies to the watchlist and detect each one's job board (one careers-page request each,
+    watchlist budget; none when the URL itself names the board)."""
+    from app.sources.detect import detect, detect_from_text
+
+    stats = {"added": 0, "resolved": 0, "careers_page_only": 0, "no_url": 0, "failed": 0}
+    for n, (name, url) in enumerate(entries, start=1):
+        if progress:
+            progress(n - 1, len(entries))
+        with session_scope(sm) as s:
+            c = _company(s, name)
+            c.on_watchlist = True
+            c.origin = c.origin or "bulk"
+            if url:
+                c.careers_url = url
+            s.flush()
+            cid, curl, has_ats = c.id, c.careers_url, bool(c.ats_type)
+        stats["added"] += 1
+        if has_ats:
+            stats["resolved"] += 1
+            continue
+        if not curl:
+            stats["no_url"] += 1
+            continue
+        d = detect_from_text(curl)
+        how = "url"
+        if d is None:
+            try:
+                d, how = await detect(fetcher, curl)
+            except Exception:
+                d, how = None, "error"
+        with session_scope(sm) as s:
+            c = s.get(Company, cid)
+            if d:
+                c.ats_type, c.ats_slug = d.ats_type, d.slug
+                stats["resolved"] += 1
+            elif how == "error" or how.startswith("fetch_"):
+                stats["failed"] += 1
+            else:
+                stats["careers_page_only"] += 1
+            sync_company_sources(s, c)
+    if progress:
+        progress(len(entries), len(entries))
     return stats

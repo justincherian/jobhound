@@ -61,8 +61,10 @@ async def run_source(sm: sessionmaker[Session], fetcher: Fetcher, source_id: int
         summary["blocked_domains"] = [e.domain]
     except FetchError as e:
         status, error_class = "error", f"FetchError:{e.status}"
-    except (ValueError, KeyError, TypeError) as e:  # unexpected shape
-        status, error_class = "parse_error", type(e).__name__
+    except (ValueError, KeyError, TypeError) as e:  # unexpected shape, or a missing API key
+        from app.sources.job_apis import MissingKey
+
+        status, error_class = ("missing_key", "MissingKey") if isinstance(e, MissingKey) else ("parse_error", type(e).__name__)
     if status != "ok":
         raws = adapter.collected  # partial results survive a mid-run stop
     complete = status == "ok" and not adapter.stats.errors.get("budget_exhausted")
@@ -74,6 +76,12 @@ async def run_source(sm: sessionmaker[Session], fetcher: Fetcher, source_id: int
             st = ingest(s, src, raws, now=fetcher.clock.now(), complete=complete)
             summary.update(fetched=st.fetched, new=st.new, merged=st.merged, deactivated=st.deactivated,
                            new_job_ids=st.new_job_ids)
+        from app.sources import JOB_API_TYPES
+
+        if stype in JOB_API_TYPES and raws:
+            from app.pipeline.discovery import discover_from
+
+            summary["discovery"] = discover_from(s, fetcher.settings, raws, fetcher.clock.now())
         if status == "ok":
             src.consecutive_failures = 0
             if src.status not in ("paused", "disabled_blocked"):

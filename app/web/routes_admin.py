@@ -185,6 +185,19 @@ async def company_add(request: Request, name: str = Form(...), careers_url: str 
     return _go("/companies", f"Added {name}")
 
 
+@router.post("/companies/bulk")
+def company_bulk(request: Request, text: str = Form("")):
+    from app.seed import parse_bulk
+
+    entries = parse_bulk(text)
+    if not entries:
+        return _go("/companies", "Nothing to import: one company per line, e.g. Acme | https://acme.com/careers")
+    if len(entries) > 500:
+        return _go("/companies", "Up to 500 companies at a time, please")
+    t = rt(request).start_bulk_import_task(entries)
+    return _go(f"/companies?task={t.id}")
+
+
 @router.post("/companies/{cid}/detect")
 async def company_detect(request: Request, cid: int):
     from app.seed import sync_company_sources
@@ -251,13 +264,60 @@ async def schedules(request: Request):
         runs = list(s.scalars(select(RunLog).order_by(RunLog.id.desc()).limit(30)))
         profiles = list(s.scalars(select(SearchProfile).where(SearchProfile.temporary.is_(False))))
         queued = s.scalar(select(func.count(LlmQueue.id)).where(LlmQueue.status == "queued"))
+    with session_scope(r.sm) as s:
+        existing = {x.type: x for x in s.scalars(select(Source).where(Source.type.in_(tuple(JOB_APIS))))}
+        api_rows = [{"type": t, **meta, "key": api_key_set(r.settings, t),
+                     "on": bool(existing.get(t) and existing[t].enabled),
+                     "status": existing[t].status if existing.get(t) else "not added"} for t, meta in JOB_APIS.items()]
     sch = getattr(request.app.state, "scheduler", None)
     return render(request, "schedules.html", {
         "title": "Schedules & Sources", "health": health, "usage": usage, "sources": health_rows, "logs": logs,
         "runs": runs, "profiles": profiles, "queued": queued, "jobs": sch.jobs() if sch else [],
         "wakes_today": policy.auto_wakes_today(r.sm, r.settings, now), "indeed_cron": indeed_cron(r.sm),
         "llm_window": llm_window_time(r.settings, r.sm).strftime("%H:%M"),
-        "budgets": {k: r.settings.budget_for(k) for k in ("ats", "aggregator", "watchlist")}})
+        "budgets": {k: r.settings.budget_for(k) for k in ("ats", "aggregator", "watchlist")},
+        "apis": api_rows})
+
+
+JOB_APIS = {
+    "adzuna": {"name": "Adzuna", "domain": "api.adzuna.com", "signup": "https://developer.adzuna.com/signup",
+               "what": "Most US employers and job boards, by keyword and place"},
+    "careeronestop": {"name": "CareerOneStop (US Dept. of Labor)", "domain": "api.careeronestop.org",
+                      "signup": "https://www.careeronestop.org/Developers/WebAPI/registration.aspx",
+                      "what": "The national job bank: state job boards and many employers"},
+    "usajobs": {"name": "USAJobs", "domain": "data.usajobs.gov", "signup": "https://developer.usajobs.gov/apirequest/",
+                "what": "Federal government jobs"},
+}
+
+
+def api_key_set(settings, t: str) -> bool:
+    if t == "adzuna":
+        return bool(settings.adzuna_app_id and settings.adzuna_app_key.get_secret_value())
+    if t == "careeronestop":
+        return bool(settings.careeronestop_user_id.get_secret_value() and settings.careeronestop_token.get_secret_value())
+    return bool(settings.usajobs_api_key.get_secret_value())
+
+
+@router.post("/sources/api/{stype}/toggle")
+def api_source_toggle(request: Request, stype: str):
+    if stype not in JOB_APIS:
+        return _go("/schedules", "Unknown API")
+    r = rt(request)
+    with session_scope(r.sm) as s:
+        src = s.scalars(select(Source).where(Source.type == stype)).first()
+        if src is None:
+            src = Source(type=stype, name=JOB_APIS[stype]["name"], domain=JOB_APIS[stype]["domain"], config={},
+                         enabled=True)
+            s.add(src)
+            state = True
+        else:
+            src.enabled = not src.enabled
+            state = src.enabled
+    _sync_scheduler(request)
+    msg = f"{JOB_APIS[stype]['name']} " + ("on" if state else "off")
+    if state and not api_key_set(r.settings, stype):
+        msg += ". It needs its key in /etc/jobhound/jobhound.env before it can search"
+    return _go("/schedules", msg)
 
 
 @router.post("/sources/{sid}/toggle")

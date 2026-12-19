@@ -371,3 +371,25 @@ async def test_sync_picks_up_edits_from_other_processes(migrated, sm, clock):
     S.sync_job()
     assert "profile:1" in {j["id"] for j in sch.jobs()}
     sch.shutdown()
+
+
+def test_bulk_import_via_ui_runs_as_a_task(client, sm):
+    from tests.conftest import wait_task
+
+    r = client.post("/companies/bulk", data={"text": "https://jobs.lever.co/zephyr\nhttps://apply.workable.com/kestrel/"},
+                    follow_redirects=False)
+    t = wait_task(client, r.headers["location"])
+    assert t["ok"] and "2 with a job board" in t["message"]
+    assert "Import many companies" in client.get("/companies").text
+    with session_scope(sm) as s:
+        assert sorted(x.type for x in s.scalars(select(Source))) == ["lever", "workable"]
+
+
+def test_job_api_card_and_toggle(client, sm):
+    page = client.get("/schedules").text
+    assert "Job search APIs" in page and "needs a free key" in page and "Adzuna" in page
+    r = client.post("/sources/api/adzuna/toggle", follow_redirects=False)
+    assert "needs its key" in r.headers["location"].replace("+", " ").replace("%20", " ")
+    with session_scope(sm) as s:
+        src = s.scalars(select(Source).where(Source.type == "adzuna")).one()
+        assert src.enabled and src.domain == "api.adzuna.com"

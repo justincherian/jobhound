@@ -32,6 +32,10 @@ def _config(s: Settings) -> dict[str, Any]:
         "llm_api_key_set": bool(s.llm_api_key.get_secret_value()),
         "scraping_enabled": s.scraping_enabled,
         "smtp_configured": s.smtp_configured,
+        "job_api_keys": {"adzuna": bool(s.adzuna_app_id and s.adzuna_app_key.get_secret_value()),
+                         "careeronestop": bool(s.careeronestop_user_id.get_secret_value()
+                                               and s.careeronestop_token.get_secret_value()),
+                         "usajobs": bool(s.usajobs_api_key.get_secret_value())},
     }
 
 

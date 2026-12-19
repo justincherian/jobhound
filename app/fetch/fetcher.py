@@ -140,12 +140,15 @@ class Fetcher:
 
     # ------------------------------------------------------------ public API
     async def get(self, url: str, *, kind: L.DomainKind, method: str = "GET", json: Any = None,
+                  secret_params: dict[str, str] | None = None,
                   headers: dict[str, str] | None = None) -> FetchResult:
         return await self._fetch(url, kind=kind, method=method, json_body=json, headers=headers, hops=0,
-                                 check_robots=True)
+                                 check_robots=True, secret_params=secret_params)
 
     async def _fetch(self, url: str, *, kind: str, method: str, json_body: Any, headers: dict[str, str] | None,
-                     hops: int, check_robots: bool) -> FetchResult:
+                     hops: int, check_robots: bool, secret_params: dict[str, str] | None = None) -> FetchResult:
+        """secret_params (API keys) are added to the query only when the request is sent: never part of
+        the logged URL, the cache key or any message; never carried across a redirect."""
         if kind not in L.BUDGET_PER_DAY:
             raise ValueError(f"unknown domain kind {kind!r}")
         domain = domain_of(url)
@@ -189,7 +192,7 @@ class Fetcher:
                 req_headers["If-Modified-Since"] = cached.last_modified
 
         resp = await self._send_with_backoff(domain, url, kind=kind, method=method, body=body_bytes,
-                                             headers=req_headers)
+                                             headers=req_headers, secret_params=secret_params)
 
         # redirects: never follow into a login/challenge; other hosts go back through the full policy path
         if resp.is_redirect and "location" in resp.headers:
@@ -246,6 +249,15 @@ class Fetcher:
                 row.blocked = True
                 row.note = "captcha"
 
+    def _safe_headers(self, domain: str, headers: dict[str, str]) -> dict[str, str]:
+        """One fixed, honest User-Agent: adapters may not change it. The single exception is an API that
+        requires the registered contact email as the User-Agent (USAJobs), and then only that exact email."""
+        h = {k: v for k, v in (headers or {}).items() if k.lower() != "user-agent"}
+        ua = next((v for k, v in (headers or {}).items() if k.lower() == "user-agent"), None)
+        if ua is not None and domain in L.UA_EMAIL_HOSTS and ua == self.settings.contact_email:
+            h["User-Agent"] = ua
+        return h
+
     def _domain_timing(self, domain: str) -> tuple[dt.datetime | None, dt.datetime | None]:
         with session_scope(self.sm) as s:
             st = s.get(DomainState, domain)
@@ -264,7 +276,7 @@ class Fetcher:
                 st.cooldown_until = cooldown
 
     async def _send_once(self, domain: str, url: str, *, kind: str, method: str, body: bytes | None,
-                         headers: dict[str, str]) -> httpx.Response:
+                         headers: dict[str, str], secret_params: dict[str, str] | None = None) -> httpx.Response:
         """One network request: per-domain lock (in-process + file lock across processes), cooldown,
         jittered delay since the domain's last request (from the DB), re-checks after waiting, budget,
         then a global slot (in-process semaphore + file slot)."""
@@ -287,10 +299,21 @@ class Fetcher:
             async with self._global, self._flocks.global_slot():
                 t0 = time.monotonic()
                 try:
-                    h = dict(headers)
+                    h = self._safe_headers(domain, headers)
                     if body is not None:
                         h.setdefault("Content-Type", "application/json")
-                    resp = await self._client.request(method, url, content=body, headers=h)
+                    # secret path placeholders ("{secret:name}") and query params are filled in only here
+                    real_url, qp = url, {}
+                    for k, v in (secret_params or {}).items():
+                        if k.startswith("{secret:"):
+                            real_url = real_url.replace(k, v)
+                        else:
+                            qp[k] = v
+                    if qp:  # append to the existing query (httpx's params= would replace it)
+                        from urllib.parse import urlencode as _ue
+
+                        real_url += ("&" if "?" in real_url else "?") + _ue(qp)
+                    resp = await self._client.request(method, real_url, content=body, headers=h)
                 except httpx.HTTPError as e:
                     self._set_domain_timing(domain, last=self.clock.now())
                     self._log(domain=domain, url=url, method=method, kind=kind, status=0,
@@ -304,12 +327,13 @@ class Fetcher:
                 return resp
 
     async def _send_with_backoff(self, domain: str, url: str, *, kind: str, method: str, body: bytes | None,
-                                 headers: dict[str, str]) -> httpx.Response:
+                                 headers: dict[str, str], secret_params: dict[str, str] | None = None) -> httpx.Response:
         """403 = block, no retry. 429/503 = honor Retry-After (else 60 s, 5 min, 30 min), max 3 retries.
         One episode that ends blocked counts as one block for the breaker."""
         attempt = 0
         while True:
-            resp = await self._send_once(domain, url, kind=kind, method=method, body=body, headers=headers)
+            resp = await self._send_once(domain, url, kind=kind, method=method, body=body, headers=headers,
+                                         secret_params=secret_params)
             status = resp.status_code
             if not blocks.is_block_status(status):
                 return resp

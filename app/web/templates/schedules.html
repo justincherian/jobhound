@@ -11,6 +11,19 @@
   <div class="stat"><div class="label">Requests today</div><div class="value">{{ usage.values()|sum }}</div><div class="hint">across {{ usage|length }} domains</div></div>
 </div>
 
+<div class="section-head"><h2>Job search APIs</h2><span class="faint small">official APIs that search every employer, near each person's location</span></div>
+<div class="list" style="margin-bottom:28px">
+  {% for a in apis %}
+  <div class="list-row compact">
+    <span class="dot {{ 'ok' if a.on and a.key else ('warn' if a.on else '') }}"></span>
+    <div class="main"><div class="title">{{ a.name }}</div><div class="meta">{{ a.what }}</div></div>
+    {% if a.key %}<span class="badge ok">key set</span>{% else %}<a class="badge warn" href="{{ a.signup|safe_href }}" rel="noopener noreferrer" target="_blank">needs a free key</a>{% endif %}
+    {% if a.on %}<span class="badge">{{ a.status }}</span>{% endif %}
+    <form method="post" action="/sources/api/{{ a.type }}/toggle" class="inline"><button class="switch{{ ' on' if a.on }}" aria-label="{{ 'turn off' if a.on else 'turn on' }}" title="{{ 'turn off' if a.on else 'turn on' }}"></button></form>
+  </div>
+  {% endfor %}
+</div>
+
 <div class="split">
 <section>
   <div class="section-head"><h2>Sources</h2></div>
@@ -40,7 +53,7 @@
     {% for j in jobs %}<div class="row small" style="justify-content:space-between;margin-top:6px"><span>{{ j.id }}</span><span class="muted">{{ j.next_run.strftime('%a %b %-d, %H:%M') if j.next_run else 'paused' }}</span></div>
     {% else %}<p class="muted small">Scheduler not running (CLI/test mode).</p>{% endfor %}
   </div>
-  <form method="post" action="/schedules/indeed" class="card"><h3>Indeed</h3><label>Cron, local time, at least 24 h apart <input name="cron" value="{{ indeed_cron }}"></label><button>Save</button></form>
+  <form method="post" action="/schedules/indeed" class="card"><h3>Aggregators &amp; job APIs</h3><label>Cron, local time, at least 24 h apart <input name="cron" value="{{ indeed_cron }}"></label><button>Save</button></form>
   <form method="post" action="/schedules/llm-window" class="card"><h3>LLM window</h3><label>Daily, HH:MM between 05:30 and 23:00 <input name="time" value="{{ llm_window }}"></label><button>Save</button></form>
   <p class="faint small">Profile schedules are on the Profiles page. Run now still obeys the cache and budgets.</p>
 </aside>

@@ -31,12 +31,18 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("lever", re.compile(r"jobs\.lever\.co/" + _SLUG, re.I)),
     ("ashby", re.compile(r"api\.ashbyhq\.com/posting-api/job-board/" + _SLUG, re.I)),
     ("ashby", re.compile(r"jobs\.ashbyhq\.com/" + _SLUG, re.I)),
+    ("smartrecruiters", re.compile(r"api\.smartrecruiters\.com/v1/companies/" + _SLUG, re.I)),
+    ("smartrecruiters", re.compile(r"(?:jobs|careers)\.smartrecruiters\.com/" + _SLUG, re.I)),
+    ("workable", re.compile(r"apply\.workable\.com/(?:api/v\d/widget/accounts/)?" + _SLUG, re.I)),
+    ("recruitee", re.compile(r"(?<![\w.-])([a-z0-9][a-z0-9-]*)\.recruitee\.com", re.I)),
+    ("bamboohr", re.compile(r"(?<![\w.-])([a-z0-9][a-z0-9-]*)\.bamboohr\.com/(?:careers|jobs)", re.I)),
 ]
 _WORKDAY = re.compile(
     r"(?P<host>(?P<tenant>[a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com)/(?:wday/cxs/[a-z0-9-]+/)?(?:[a-z]{2}-[A-Z]{2}/)?(?P<site>[A-Za-z0-9_-]+)",
     re.I,
 )
-_IGNORED_SLUGS = {"embed", "js", "jobs", "v1", "api", "careers", "static", "assets", "favicon.ico"}
+_IGNORED_SLUGS = {"embed", "js", "jobs", "v1", "api", "careers", "static", "assets", "favicon.ico", "www", "app",
+                  "help", "support", "blog", "login", "signin", "j", "o"}
 
 
 def detect_from_text(text: str) -> Detection | None:

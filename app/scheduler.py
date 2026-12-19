@@ -33,7 +33,8 @@ log = logging.getLogger("jobhound.scheduler")
 
 DEFAULT_PROFILE_CRON = "30 6 * * *"
 DEFAULT_INDEED_CRON = "0 7 * * *"
-ATS_TYPES = ("greenhouse", "lever", "ashby", "workday")
+from app.sources.base import AGGREGATOR_TYPES, ATS_TYPES  # noqa: E402
+
 PROFILE_SOURCE_TYPES = ATS_TYPES + ("watchlist_html",)
 MISFIRE_GRACE_S = 3600
 
@@ -126,7 +127,7 @@ def set_llm_window(settings, sm, value: str) -> None:
 
 # ------------------------------------------------------------------ job bodies
 def _source_due(src: Source, now_utc: dt.datetime) -> bool:
-    kind = "aggregator" if src.type == "indeed" else ("watchlist" if src.type == "watchlist_html" else "ats")
+    kind = "aggregator" if src.type in AGGREGATOR_TYPES else ("watchlist" if src.type == "watchlist_html" else "ats")
     if src.last_run_at is None:
         return True
     # a little slack so a daily job at the same minute isn't skipped by seconds of drift
@@ -165,7 +166,7 @@ async def indeed_job() -> dict[str, Any]:
                                                                     SearchProfile.temporary.is_(False)))]
     out = {}
     for pid in pids:
-        out[pid] = await run_profile_job(pid, ("indeed",))
+        out[pid] = await run_profile_job(pid, AGGREGATOR_TYPES)
     return out
 
 
@@ -213,7 +214,8 @@ class Scheduler:
                     skipped.append(f"profile:{p.id}")
                     continue
                 wanted[f"profile:{p.id}"] = (run_profile_job, cron_trigger(expr, tz), (p.id,))
-            has_indeed = s.scalars(select(Source).where(Source.type == "indeed", Source.enabled.is_(True))).first()
+            has_indeed = s.scalars(select(Source).where(Source.type.in_(AGGREGATOR_TYPES),
+                                                        Source.enabled.is_(True))).first()
         if has_indeed:
             expr = indeed_cron(sm)
             try:

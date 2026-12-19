@@ -1,0 +1,5 @@
+{"offset": 0, "limit": 100, "totalFound": 2, "content": [
+ {"id": "744000011111111", "name": "Senior Network Engineer", "uuid": "a1", "refNumber": "REF1", "releasedDate": "2026-12-10T18:00:00.000Z",
+  "location": {"city": "San Jose", "region": "CA", "country": "us", "remote": false}, "company": {"identifier": "BoltNetworks", "name": "Bolt Networks"}},
+ {"id": "744000022222222", "name": "Office Coordinator", "releasedDate": "2026-12-11T18:00:00.000Z",
+  "location": {"city": "San Jose", "region": "CA", "country": "us", "remote": false}, "company": {"identifier": "BoltNetworks", "name": "Bolt Networks"}}]}
