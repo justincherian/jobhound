@@ -32,25 +32,6 @@ GH = "https://boards-api.greenhouse.io"
 INDEED = "https://www.indeed.com"
 
 
-@pytest.fixture
-def clock():
-    return FakeClock()
-
-
-@pytest.fixture
-def mock():
-    with respx.mock(assert_all_called=False) as m:
-        m.get(url__regex=r".*/robots\.txt$", name="robots").mock(return_value=httpx.Response(404))
-        yield m
-
-
-@pytest.fixture
-async def fetcher(migrated, sm, clock, mock):
-    f = Fetcher(migrated, sm, clock=clock, rng=random.Random(7))
-    yield f
-    await f.aclose()
-
-
 def _net_count(sm, domain=None):
     with session_scope(sm) as s:
         q = select(func.count(FetchLog.id)).where(FetchLog.from_cache.is_(False), FetchLog.status_code >= 0)

@@ -1,0 +1,8 @@
+{
+  "total": 3,
+  "jobPostings": [
+    {"title": "Senior Systems Integration Engineer", "externalPath": "/job/Fremont-CA/Senior-Systems-Integration-Engineer_R1001", "locationsText": "Fremont, CA", "postedOn": "Posted 3 Days Ago", "bulletFields": ["R1001"]},
+    {"title": "Accountant", "externalPath": "/job/Fremont-CA/Accountant_R1002", "locationsText": "Fremont, CA", "postedOn": "Posted Today", "bulletFields": ["R1002"]}
+  ],
+  "facets": []
+}

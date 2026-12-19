@@ -1,0 +1,29 @@
+[
+  {
+    "id": "a1b2c3d4-0001",
+    "text": "Senior Vehicle Dynamics Engineer",
+    "categories": {"location": "Oakland, CA", "commitment": "Full-time", "team": "Chassis", "department": "Engineering", "allLocations": ["Oakland, CA"]},
+    "country": "US",
+    "workplaceType": "on-site",
+    "createdAt": 1764950400000,
+    "description": "<div><b>Zephyr Motors</b> is building an electric pickup.</div>",
+    "descriptionPlain": "Zephyr Motors is building an electric pickup.",
+    "lists": [{"text": "What you'll need", "content": "<li>Brake systems experience</li><li>Vehicle dynamics simulation</li>"}],
+    "additional": "<div>We offer great benefits.</div>",
+    "additionalPlain": "We offer great benefits.",
+    "hostedUrl": "https://jobs.lever.co/zephyrmotors/a1b2c3d4-0001",
+    "applyUrl": "https://jobs.lever.co/zephyrmotors/a1b2c3d4-0001/apply",
+    "salaryRange": {"currency": "USD", "interval": "per-year-salary", "min": 165000, "max": 210000}
+  },
+  {
+    "id": "a1b2c3d4-0002",
+    "text": "Brake Controls Lead",
+    "categories": {"location": "San Jose, CA", "commitment": "Full-time", "team": "Chassis"},
+    "workplaceType": "hybrid",
+    "createdAt": 1765036800000,
+    "description": "<p>Own ESC/ABS software.</p>",
+    "lists": [],
+    "additional": "",
+    "hostedUrl": "https://jobs.lever.co/zephyrmotors/a1b2c3d4-0002"
+  }
+]

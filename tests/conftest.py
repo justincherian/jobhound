@@ -8,6 +8,7 @@ respx, which intercepts before any socket is opened.
 from __future__ import annotations
 
 import socket
+from pathlib import Path
 
 import pytest
 
@@ -75,3 +76,42 @@ def sm(migrated):
     engine = make_engine(migrated)
     yield make_sessionmaker(engine)
     engine.dispose()
+
+
+# ---------------------------------------------------------------- fetch fixtures
+@pytest.fixture
+def clock():
+    from app.fetch.clock import FakeClock
+
+    return FakeClock()
+
+
+@pytest.fixture
+def mock():
+    """respx router; robots.txt answers 404 (allow all) unless a test overrides it."""
+    import httpx
+    import respx
+
+    with respx.mock(assert_all_called=False) as m:
+        m.get(url__regex=r".*/robots\.txt$", name="robots").mock(return_value=httpx.Response(404))
+        yield m
+
+
+@pytest.fixture
+async def fetcher(migrated, sm, clock, mock):
+    import random
+
+    from app.fetch.fetcher import Fetcher
+
+    f = Fetcher(migrated, sm, clock=clock, rng=random.Random(7))
+    yield f
+    await f.aclose()
+
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def fixture_json(rel: str):
+    import json
+
+    return json.loads((FIXTURES / rel).read_text())

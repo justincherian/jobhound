@@ -31,3 +31,10 @@ One entry per phase (SPEC §12). Newest last.
   - fixed UA, kill switch (env and UI), config can't raise limits
   - httpx-import guard
 - `uv run pytest`: 53 passed.
+
+## P3 ATS adapters (2026-12-19)
+- Adapters: `app/sources/{greenhouse,lever,ashby,workday}.py` on `base.py` (`RawJob`, `SourceAdapter`, stats), `detect.py` (URL/HTML auto-detect, no guessing).
+- Pipeline: `normalize.py` (HTML→text, location/remote, salary, seniority, title/company norms), `prefilter.py`, `dedupe.py` (canonical URL, fingerprint, ingest/merge, ATS precedence, inactivity), `runner.py` (`run_source` with run_log and a count-only summary).
+- Fixtures: hand-written synthetic responses for all four ATSes, with pagination (Lever, Workday), missing salary, remote/hybrid/on-site variants, entity-escaped HTML, an unlisted Ashby job, hourly pay, "2 Locations" and an injection line.
+- Acceptance: a cross-source duplicate merges into one job with 2 `job_source` rows and the ATS data wins, in either order.
+- `uv run pytest`: 106 passed.

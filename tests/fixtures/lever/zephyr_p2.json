@@ -1,0 +1,13 @@
+[
+  {
+    "id": "a1b2c3d4-0003",
+    "text": "Thermal Systems Engineer",
+    "categories": {"location": "Remote", "commitment": "Contract"},
+    "workplaceType": "remote",
+    "createdAt": 1765123200000,
+    "description": "<p>Battery thermal management.</p>",
+    "lists": [],
+    "hostedUrl": "https://jobs.lever.co/zephyrmotors/a1b2c3d4-0003",
+    "salaryRange": {"currency": "USD", "interval": "per-hour-wage", "min": 80, "max": 100}
+  }
+]

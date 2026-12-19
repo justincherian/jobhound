@@ -1,0 +1,51 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "7f3e0000-0000-4000-8000-000000000001",
+      "title": "Robotics Hardware Integration Engineer",
+      "department": "Hardware",
+      "team": "Integration",
+      "employmentType": "FullTime",
+      "location": "Mountain View, CA",
+      "secondaryLocations": [{"location": "Remote (US)", "address": {"postalAddress": {"addressCountry": "USA"}}}],
+      "publishedAt": "2026-12-05T17:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "address": {"postalAddress": {"addressLocality": "Mountain View", "addressRegion": "CA", "addressCountry": "USA"}},
+      "jobUrl": "https://jobs.ashbyhq.com/kestrel/7f3e0000-0000-4000-8000-000000000001",
+      "applyUrl": "https://jobs.ashbyhq.com/kestrel/7f3e0000-0000-4000-8000-000000000001/application",
+      "descriptionHtml": "<p>Integrate compute, sensors and harnesses on humanoid robots.</p>",
+      "descriptionPlain": "Integrate compute, sensors and harnesses on humanoid robots.",
+      "compensation": {
+        "compensationTierSummary": "$170K – $220K • Offers Equity",
+        "scrapeableCompensationSalarySummary": "$170K - $220K",
+        "compensationTiers": [],
+        "summaryComponents": [
+          {"compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD", "minValue": 170000, "maxValue": 220000},
+          {"compensationType": "EquityPercentage", "interval": "NONE", "minValue": 0.01, "maxValue": 0.05}
+        ]
+      }
+    },
+    {
+      "id": "7f3e0000-0000-4000-8000-000000000002",
+      "title": "Validation Engineer",
+      "location": "Remote",
+      "publishedAt": "2026-12-06T17:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "jobUrl": "https://jobs.ashbyhq.com/kestrel/7f3e0000-0000-4000-8000-000000000002",
+      "descriptionHtml": "<p>Validation plans for actuators.</p>",
+      "compensation": {"summaryComponents": []}
+    },
+    {
+      "id": "7f3e0000-0000-4000-8000-000000000003",
+      "title": "Test Platform Engineer (unlisted)",
+      "location": "Mountain View, CA",
+      "isListed": false,
+      "jobUrl": "https://jobs.ashbyhq.com/kestrel/7f3e0000-0000-4000-8000-000000000003",
+      "descriptionHtml": "<p>Hidden.</p>"
+    }
+  ]
+}
