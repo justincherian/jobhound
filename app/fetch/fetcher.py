@@ -181,7 +181,7 @@ class Fetcher:
             return FetchResult(url=url, final_url=cached.url, status=cached.status, body=cached.body,
                                content_type=cached.content_type, from_cache=True)
 
-        if check_robots:
+        if check_robots and not self._keyed_official_api(domain, secret_params, headers):
             await self._check_robots(url, kind=kind, method=method)
 
         req_headers = dict(headers or {})
@@ -248,6 +248,19 @@ class Fetcher:
             if row:
                 row.blocked = True
                 row.note = "captcha"
+
+    @staticmethod
+    def _keyed_official_api(domain: str, secret_params: dict[str, str] | None,
+                            headers: dict[str, str] | None) -> bool:
+        """Justin, 2026-12-20: these official job APIs serve robots.txt 'Disallow: /' to keep crawlers out,
+        while offering the endpoints to registered key holders under their API terms. For the fixed host
+        list only, and only when the request carries the key, the API terms apply instead of robots.txt.
+        Budgets, delays, cache, block detection and the breaker still apply."""
+        if not L.is_job_api_host(domain):
+            return False
+        has_key = bool(secret_params) or any(k.lower() in ("authorization", "authorization-key")
+                                             for k in (headers or {}))
+        return has_key
 
     def _safe_headers(self, domain: str, headers: dict[str, str]) -> dict[str, str]:
         """One fixed, honest User-Agent: adapters may not change it. The single exception is an API that

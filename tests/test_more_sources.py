@@ -227,3 +227,30 @@ async def test_import_companies(fetcher, mock, sm):
     assert types == ["lever", "watchlist_html", "workable"]
 
 
+
+
+# ------------------------------------------------------------------ robots exemption for keyed official APIs (Justin, 2026-12-20)
+async def test_keyed_official_api_follows_api_terms_not_robots(keyed, mock, sm):
+    mock.routes["robots"].mock(return_value=httpx.Response(200, text="User-agent: *\nDisallow: /\n"))
+    api = mock.get(url__startswith="https://api.adzuna.com/v1/").mock(return_value=httpx.Response(200, json={"results": []}))
+    await AdzunaAdapter(keyed).discover({"queries": ["Mechanical Engineer"], "locations": []}, ALL)
+    assert api.call_count == 1
+    assert not [c for c in mock.routes["robots"].calls if c.request.url.host == "api.adzuna.com"]
+    with session_scope(sm) as s:
+        row = s.scalars(select(FetchLog).where(FetchLog.domain == "api.adzuna.com")).one()
+        assert row.kind == "aggregator"  # still the strict tier and budget
+
+
+async def test_robots_still_applies_without_a_key_or_on_other_hosts(fetcher, mock):
+    from app.fetch import RobotsDisallowed
+
+    mock.routes["robots"].mock(return_value=httpx.Response(200, text="User-agent: *\nDisallow: /\n"))
+    api = mock.get(url__startswith="https://api.adzuna.com/").mock(return_value=httpx.Response(200, json={}))
+    with pytest.raises(RobotsDisallowed):  # no key: robots.txt applies
+        await fetcher.get("https://api.adzuna.com/v1/api/jobs/us/search/1?what=x", kind="aggregator")
+    site = mock.get(url__startswith="https://careers.example.com/").mock(return_value=httpx.Response(200))
+    with pytest.raises(RobotsDisallowed):  # any website: robots.txt applies even with an auth header
+        await fetcher.get("https://careers.example.com/jobs", kind="watchlist", headers={"Authorization": "Bearer x"})
+    with pytest.raises(RobotsDisallowed):
+        await fetcher.get("https://careers.example.com/jobs", kind="watchlist", secret_params={"k": "v"})
+    assert api.call_count == 0 and site.call_count == 0

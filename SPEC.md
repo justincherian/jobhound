@@ -129,7 +129,7 @@ Every network request from every adapter goes through `fetch.get()`. Adapters mu
 - **Max pages per aggregator query per run:** 3.
 - **Minimum interval between scheduled runs:** ATS sources 6 h; aggregators 24 h; watchlist pages 24 h. The scheduler refuses anything shorter, and the UI won't allow it.
 - **Cache:** responses go into an on-disk cache keyed by URL with a **24 h TTL**. Send conditional headers (ETag / If-Modified-Since) when available. A cached page is never fetched again inside its TTL, even on a manual "Run now".
-- **robots.txt:** fetch it once per domain per day and obey it. Paths it disallows are skipped and logged.
+- **robots.txt:** fetch it once per domain per day and obey it. Paths it disallows are skipped and logged. *(Amended 2026-12-20, Justin: the official job-search APIs (Adzuna, USAJobs, CareerOneStop; a fixed list in code) serve `Disallow: /` to keep crawlers out while licensing the same endpoints to registered key holders. For those hosts only, and only on requests carrying the key, the provider's API terms apply instead of robots.txt. Every other limit in this section still applies to them, and robots.txt stays mandatory everywhere else.)*
 - **User-Agent:** one fixed, honest UA string: `JobHound/1.0 (personal job search; contact: <CONTACT_EMAIL>)`. No UA rotation, no fingerprint spoofing, no headless-detection evasion.
 
 **Block detection and backoff:**

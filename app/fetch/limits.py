@@ -77,6 +77,10 @@ def is_forbidden_host(host: str) -> bool:
     return _host_matches(host, FORBIDDEN_HOST_SUFFIXES)
 
 
+def is_job_api_host(host: str) -> bool:
+    return _host_matches(host, JOB_API_HOSTS)
+
+
 def effective_kind(host: str, claimed: str) -> str:
     if _host_matches(host, AGGREGATOR_HOST_SUFFIXES) or _host_matches(host, JOB_API_HOSTS):
         return "aggregator"
