@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Notifications</h1>
+<table><tr><th>When (UTC)</th><th>Kind</th><th>Details</th></tr>
+{% for n in items %}<tr><td>{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ n.kind.replace('_',' ') }}</td>
+  <td>{% for k, v in (n.payload or {}).items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">Nothing yet.</td></tr>{% endfor %}</table>
+{% endblock %}

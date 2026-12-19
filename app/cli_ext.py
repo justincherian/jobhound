@@ -67,3 +67,65 @@ def cmd_score_now(args: argparse.Namespace, settings: Settings) -> int:
 
     emit(asyncio.run(go()), args.summary_json)
     return 0
+
+
+# ------------------------------------------------------------------ seed / stats / detect (P8)
+def _seed_in(p: argparse.ArgumentParser) -> None:
+    p.add_argument("path")
+
+
+@register("import-seed", "load profiles, excluded companies and the watchlist from a YAML seed file", _seed_in)
+def cmd_import_seed(args: argparse.Namespace, settings: Settings) -> int:
+    from pathlib import Path
+
+    from app.seed import import_seed
+
+    sm = _runtime(settings)
+    emit(import_seed(settings, sm, Path(args.path).read_text()), args.summary_json)
+    return 0
+
+
+@register("export-seed", "print the current profiles, exclusions and watchlist as a YAML seed")
+def cmd_export_seed(args: argparse.Namespace, settings: Settings) -> int:
+    import json
+
+    from app.seed import dump, export_seed
+
+    data = export_seed(settings, _runtime(settings))
+    print(json.dumps(data, sort_keys=True) if args.summary_json else dump(data), end="" if not args.summary_json else "\n")
+    return 0
+
+
+def _stats_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--since", required=True, help="YYYY-MM-DD (local date)")
+
+
+@register("stats", "counts and timings since a date (SPEC §16 fields)", _stats_args)
+def cmd_stats(args: argparse.Namespace, settings: Settings) -> int:
+    import datetime as dt
+
+    from app.stats import stats
+
+    local = dt.datetime.combine(dt.date.fromisoformat(args.since), dt.time(0), tzinfo=settings.tz)
+    since = local.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    emit(stats(_runtime(settings), since), args.summary_json)
+    return 0
+
+
+def _detect_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--all", action="store_true", help="re-detect companies that already have an ATS")
+
+
+@register("detect-ats", "auto-detect the ATS of watchlist companies (fetches careers pages: CT 110 only)", _detect_args)
+def cmd_detect(args: argparse.Namespace, settings: Settings) -> int:
+    from app.fetch.fetcher import Fetcher
+    from app.seed import detect_watchlist
+
+    sm = _runtime(settings)
+
+    async def go():
+        async with Fetcher(settings, sm) as f:
+            return await detect_watchlist(sm, f, only_unresolved=not args.all)
+
+    emit(asyncio.run(go()), args.summary_json)
+    return 0

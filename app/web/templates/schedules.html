@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Schedules &amp; sources</h1>
+<div class="card"><strong>GPU PC / LLM gateway:</strong>
+  {% if not health.reachable %}<span class="badge bad">gateway unreachable</span>{% else %}
+  <span class="badge {{ 'ok' if health.host_awake else '' }}">{{ 'awake' if health.host_awake else 'asleep' }}</span>
+  <span class="badge {{ 'warn' if health.reported_mode == 'game' else 'ok' }}">{{ 'game mode' if health.reported_mode == 'game' else health.reported_mode + ' mode' }}</span>
+  {% if health.quiet_hours %}<span class="badge warn">quiet hours</span>{% endif %}{% endif %}
+  · queue {{ queued }} · automatic wakes today {{ wakes_today }} / {{ s_wakes|default(1) }}</div>
+<div class="grid2">
+<section>
+  <h2>Schedules</h2>
+  <table><tr><th>Job</th><th>Next run</th></tr>
+  {% for j in jobs %}<tr><td>{{ j.id }}</td><td>{{ j.next_run.strftime('%Y-%m-%d %H:%M %Z') if j.next_run else 'paused' }}</td></tr>
+  {% else %}<tr><td colspan="2" class="muted">Scheduler not running (CLI/test mode).</td></tr>{% endfor %}</table>
+  <form method="post" action="/schedules/indeed" class="card"><label>Indeed schedule (cron, at least 24 h apart) <input name="cron" value="{{ indeed_cron }}"></label><button>Save</button></form>
+  <form method="post" action="/schedules/llm-window" class="card"><label>LLM window (HH:MM, 05:30–23:00) <input name="time" value="{{ llm_window }}"></label><button>Save</button></form>
+  <p class="muted small">Profile schedules are edited on the Profiles page. Run now obeys cache and budgets.</p>
+  <h2>Last runs</h2>
+  <table><tr><th>When (UTC)</th><th>Kind</th><th>Status</th><th>Found</th><th>New</th><th>Deduped</th><th>Blocked</th></tr>
+  {% for r in runs %}<tr><td>{{ r.started_at.strftime('%m-%d %H:%M') }}</td><td>{{ r.kind }} {{ r.profile_id or '' }}{{ ' src ' ~ r.source_id if r.source_id else '' }}</td><td>{{ r.status }}</td><td>{{ r.jobs_fetched }}</td><td>{{ r.jobs_new }}</td><td>{{ r.jobs_merged }}</td><td>{{ (r.blocked_domains or [])|join(', ') }}</td></tr>{% endfor %}</table>
+</section>
+<section>
+  <h2>Sources</h2>
+  <table><tr><th>Source</th><th>Domain</th><th>Today / budget</th><th>Status</th><th></th></tr>
+  {% for h in sources %}{% set kind = 'aggregator' if h.src.type == 'indeed' else ('watchlist' if h.src.type == 'watchlist_html' else 'ats') %}
+  <tr><td>{{ h.src.name }} <span class="muted small">{{ h.src.type }}</span></td><td>{{ h.src.domain or '' }}</td>
+    <td>{{ usage.get(h.src.domain, 0) }} / {{ budgets[kind] }}</td>
+    <td><span class="badge {{ h.color }}">{% if h.disabled %}disabled (blocks){% elif h.paused_until %}paused until {{ h.paused_until.strftime('%m-%d %H:%M') }}{% elif not h.src.enabled %}off{% else %}{{ h.src.status }}{% endif %}</span></td>
+    <td><form method="post" action="/sources/{{ h.src.id }}/toggle"><button>{{ 'turn off' if h.src.enabled else 'turn on' }}</button></form></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No sources.</td></tr>{% endfor %}</table>
+  <h2>Request budget today</h2>
+  <ul>{% for d, n in usage.items() %}<li>{{ d }}: {{ n }}</li>{% else %}<li class="muted">No requests today.</li>{% endfor %}</ul>
+</section>
+</div>
+<h2>Fetch log (last 500)</h2>
+<table class="small"><tr><th>UTC</th><th>Domain</th><th>Kind</th><th>Status</th><th>Bytes</th><th>Cache</th><th>Note</th><th>ms</th></tr>
+{% for l in logs %}<tr{% if l.blocked %} class="bad"{% endif %}><td>{{ l.ts.strftime('%m-%d %H:%M:%S') }}</td><td>{{ l.domain }}</td><td>{{ l.kind }}</td><td>{{ l.status_code }}</td><td>{{ l.bytes }}</td><td>{{ 'hit' if l.from_cache else '' }}</td><td>{{ l.note or '' }}</td><td>{{ l.duration_ms }}</td></tr>{% endfor %}</table>
+{% endblock %}

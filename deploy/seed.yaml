@@ -1,0 +1,52 @@
+# JobHound seed (SPEC §11). Load with: jobhound import-seed /opt/jobhound/deploy/seed.yaml
+# <CURRENT_EMPLOYER> is replaced by CURRENT_EMPLOYER from /etc/jobhound/jobhound.env.
+# careers_url values are well-known public careers pages, NOT verified from CT 102 (no fetching there):
+# `jobhound detect-ats` checks them in CT 110; unresolved companies are listed for Justin to fill in
+# (set ats_type + ats_slug, or fix careers_url). ATS slugs are never guessed.
+excluded_companies: [<CURRENT_EMPLOYER>]
+
+indeed:
+  enabled: true
+  location: "San Francisco Bay Area, CA"
+
+profiles:
+  - name: "AI / Perception"
+    keywords: [perception engineer, sensor fusion, computer vision, "ML engineer (autonomy|robotics)",
+               calibration engineer, perception systems, lidar, radar, state estimation]
+    exclude_keywords: []
+    locations: [Bay Area]
+    remote_ok: true
+    seniority: [senior, staff, principal, lead, manager]
+    salary_floor: null
+  - name: "Chassis / Vehicle Systems"
+    keywords: [brake systems, chassis systems, vehicle dynamics, steering, suspension, thermal systems,
+               vehicle integration, brake controls, ESC/ABS]
+    exclude_keywords: []
+    locations: [Bay Area]
+    remote_ok: true
+    seniority: [senior, staff, principal, lead, manager]
+    salary_floor: null
+  - name: "Hardware / Robotics Integration"
+    keywords: [hardware integration, systems integration engineer, sensor integration, robotics hardware,
+               vehicle platform integration, test platform, compute integration, validation engineer]
+    exclude_keywords: []
+    locations: [Bay Area]
+    remote_ok: true
+    seniority: [senior, staff, principal, lead, manager]
+    salary_floor: null
+
+watchlist:
+  - {company: Waymo, careers_url: "https://careers.withwaymo.com/jobs"}
+  - {company: Tesla, careers_url: "https://www.tesla.com/careers/search"}
+  - {company: Rivian, careers_url: "https://careers.rivian.com/"}
+  - {company: Lucid Motors, careers_url: "https://lucidmotors.com/careers"}
+  - {company: Aurora, careers_url: "https://aurora.tech/careers"}
+  - {company: Nuro, careers_url: "https://www.nuro.ai/careers"}
+  - {company: Applied Intuition, careers_url: "https://www.appliedintuition.com/careers"}
+  - {company: Kodiak Robotics, careers_url: "https://kodiak.ai/careers"}
+  - {company: Figure, careers_url: "https://www.figure.ai/careers"}
+  - {company: 1X, careers_url: "https://www.1x.tech/careers"}
+  - {company: Agility Robotics, careers_url: "https://www.agilityrobotics.com/about/careers"}
+  - {company: Skydio, careers_url: "https://www.skydio.com/careers"}
+  - {company: Anduril, careers_url: "https://www.anduril.com/careers"}
+  - {company: Joby Aviation, careers_url: "https://www.jobyaviation.com/careers/"}

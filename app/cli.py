@@ -43,7 +43,7 @@ def cmd_serve(args: argparse.Namespace, settings: Settings) -> int:
     from app.main import create_app
 
     migrate(settings)
-    app = create_app(settings)
+    app = create_app(settings, start_scheduler=True)
     uvicorn.run(app, host=args.host or settings.bind_host, port=args.port or settings.bind_port, log_level="info")
     return 0
 

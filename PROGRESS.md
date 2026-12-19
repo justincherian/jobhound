@@ -92,3 +92,15 @@ One entry per phase (SPEC §12). Newest last.
 - The guardrail is now an allowlist (master + COMMON words; letters also dictionary words and the target names); numbers keep their units, and number words count as numbers.
 - SPEC §15 D3: `wamerican` added to the apt list.
 - `uv run pytest`: 290 passed, 2 skipped (system).
+
+## P8 Scheduler + notify (2026-12-19)
+- `app/scheduler.py` (APScheduler with jobstore, validators, profile/indeed/llm_window/sync jobs), `app/notify/` (in-app, `Notifier`, `SMTPNotifier`, digest), `app/seed.py` (import/export, ATS sources, `detect_watchlist`), `app/stats.py`; CLI `import-seed`, `export-seed`, `stats`, `detect-ats`; `serve` starts the scheduler; `deploy/seed.yaml`.
+- Web: Dashboard (kill switch, dropzone, new since last visit, top ranked, source health), Profiles (edit/toggle/run now), Companies (add by URL with ATS detect, exclude), Schedules & Sources (gateway state, queue, wakes, jobs, Indeed/LLM-window schedules, sources with budget use, last runs, fetch_log 500), Settings (LLM test, SMTP test), Notifications.
+- Acceptance:
+  - a 1 h Indeed schedule is rejected
+  - an LLM window at 02:00 is rejected
+  - toggles persist across a restart
+  - the seed round trip is lossless
+  - `stats` has exactly the spec fields (`active_days` dropped with the comparison)
+- `serve` smoke test on 127.0.0.1: `/health`, `/` and `/profiles` 200; scheduler jobs persisted; clean shutdown.
+- `uv run pytest`: 324 passed, 2 skipped (system).

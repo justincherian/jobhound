@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Search profiles</h1>
+{% macro pform(p) %}
+<form method="post" action="/profiles/save" class="card">
+  {% set k = (p.keywords or {}) if p else {} %}{% set f = (p.filters or {}) if p else {} %}
+  {% if p %}<input type="hidden" name="id" value="{{ p.id }}">{% endif %}
+  <div class="grid2">
+    <label>Name <input name="name" value="{{ p.name if p else '' }}"></label>
+    <label>Linked resume <select name="resume_id"><option value="">default resume</option>{% for r in resumes %}<option value="{{ r.id }}" {% if p and p.resume_id == r.id %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+    <label>Title keywords (one per line) <textarea name="titles" rows="4">{{ (k.get('titles') or [])|join('\n') }}</textarea></label>
+    <label>Locations (one per line: "Bay Area", a city) <textarea name="locations" rows="4">{{ (f.get('locations') or [])|join('\n') }}</textarea></label>
+    <label>Must-have keywords (any) <textarea name="must_have" rows="2">{{ (k.get('must_have') or [])|join('\n') }}</textarea></label>
+    <label>Exclude keywords <textarea name="exclude" rows="2">{{ (k.get('exclude') or [])|join('\n') }}</textarea></label>
+    <label>Salary floor (only applied when a salary is listed) <input name="salary_floor" type="number" value="{{ f.get('salary_floor') or '' }}"></label>
+    <label>Max posting age (days) <input name="max_age_days" type="number" value="{{ f.get('max_age_days') or '' }}"></label>
+    <label>Schedule (cron, local time; blank = 06:30 daily; at least 6 h apart) <input name="schedule_cron" value="{{ p.schedule_cron or '' if p else '' }}" placeholder="30 6 * * *"></label>
+  </div>
+  <p>Seniority: {% for lv in ['intern','junior','mid','senior','staff','principal','lead','manager','director'] %}<label style="display:inline"><input type="checkbox" name="seniority" value="{{ lv }}" {% if lv in (f.get('seniority') or []) %}checked{% endif %}> {{ lv }}</label> {% endfor %}</p>
+  <p>Work mode: {% for m in ['onsite','hybrid','remote'] %}<label style="display:inline"><input type="checkbox" name="remote_types" value="{{ m }}" {% if m in (f.get('remote_types') or []) %}checked{% endif %}> {{ m }}</label> {% endfor %}
+     <label style="display:inline"><input type="checkbox" name="remote_ok" value="1" {% if f.get('remote_ok') %}checked{% endif %}> US remote OK</label>
+     <label style="display:inline"><input type="checkbox" name="enabled" value="1" {% if not p or p.enabled %}checked{% endif %}> enabled</label></p>
+  <button class="primary">Save</button>
+</form>
+{% endmacro %}
+{% for p in profiles %}
+  <h2>{{ p.name }} {% if p.temporary %}<span class="badge">temporary</span>{% endif %}
+    <form method="post" action="/profiles/{{ p.id }}/toggle" style="display:inline"><button>{{ 'on' if p.enabled else 'off' }}</button></form>
+    <form method="post" action="/profiles/{{ p.id }}/run" style="display:inline"><button>Run now</button></form></h2>
+  {{ pform(p) }}
+{% endfor %}
+<h2>New profile</h2>
+{{ pform(None) }}
+{% endblock %}

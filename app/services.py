@@ -78,6 +78,10 @@ async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fe
         "seconds": round(time.monotonic() - t0, 3),
     }
     with session_scope(sm) as s:
+        if new_ids:
+            from app.notify.base import notify
+
+            notify(s, "new_jobs", {"profile_id": profile_id, "jobs_new": len(new_ids)}, now=fetcher.clock.now())
         run = s.get(RunLog, run_id)
         run.finished_at = fetcher.clock.now()
         run.status = "ok" if not blocked else "partial"

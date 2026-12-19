@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Settings</h1>
+<div class="card"><h2>LLM</h2>
+  <p>Endpoint <code>{{ s.llm_base_url }}</code> · model <code>{{ s.llm_model }}</code> · key {{ 'set' if s.llm_api_key.get_secret_value() else '<strong class="bad">not set</strong>'|safe }} · timeout {{ s.llm_timeout_s|int }} s</p>
+  <p>Daily window {{ s.llm_daily_window.strftime('%H:%M') }} (change it on Schedules) · max {{ s.llm_max_calls_per_window }} calls per window, {{ s.llm_max_calls_per_click }} per click · {{ s.llm_max_auto_wakes_per_day }} automatic wake per day</p>
+  <form method="post" action="/settings/test-llm"><button>Test endpoint (health + model; doesn't wake the GPU PC)</button></form></div>
+<div class="card"><h2>Scoring</h2>
+  <p>Final rank = {{ s.rank_llm_weight }} × LLM score + {{ s.rank_embed_weight }} × similarity · top {{ s.embed_top_k }} per profile plus similarity ≥ {{ s.embed_threshold }} go to the LLM · embeddings <code>{{ s.embed_model }}</code></p>
+  <p class="muted small">These come from /etc/jobhound/jobhound.env (RANK_LLM_WEIGHT, RANK_EMBED_WEIGHT, EMBED_TOP_K, EMBED_THRESHOLD).</p></div>
+<div class="card"><h2>Email digest</h2>
+  <p>{% if s.smtp_configured %}SMTP {{ s.smtp_host }}:{{ s.smtp_port }} → {{ s.smtp_to }}{% else %}Not configured (set SMTP_HOST, SMTP_FROM, SMTP_TO in the env file). In-app notifications still work.{% endif %}</p>
+  <form method="post" action="/settings/test-email"><button {% if not s.smtp_configured %}disabled{% endif %}>Send test email</button></form></div>
+<div class="card"><h2>Scraping</h2>
+  <p>Contact in User-Agent: <code>{{ s.user_agent }}</code> · budgets per domain per day: ATS {{ s.budget_for('ats') }}, aggregators {{ s.budget_for('aggregator') }}, watchlist {{ s.budget_for('watchlist') }}</p></div>
+{% endblock %}

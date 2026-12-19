@@ -157,3 +157,20 @@ A fresh `general-purpose` subagent reviewed commit dc808bf against §0, §1, §4
 | 12 | LOW | No tests for 1–6 | Added (36 tests) |
 
 Known tradeoff: the allowlist makes tailoring stricter. A rephrase that uses a word that's neither in the master nor on the COMMON list is blocked and shown in red. That's deliberate (§0 rule 3: when in doubt, block). The COMMON list can be extended in code.
+
+## P8 (scheduler, notifications, seed, stats)
+- **APScheduler 3.11** (asyncio) with a SQLAlchemy jobstore in the app DB (table `apscheduler_jobs`, managed by APScheduler and excluded from Alembic). Jobs:
+  - `profile:<id>` at the profile's cron (default 06:30): ATS + watchlist sources
+  - `indeed` (default 07:00): Indeed for each enabled, non-temporary profile
+  - `llm_window` (`LLM_DAILY_WINDOW`, overridable in the UI): drain the queue (auto), then the digest
+  - `sync` every 5 min: DB-only reconcile, so edits from other processes (CLI `import-seed`) are picked up without a restart
+
+  All jobs: `coalesce`, `max_instances=1`, misfire grace 1 h (a missed run fires once, never a catch-up loop).
+- **Minimum intervals:** a cron is checked over a year of fire times. Profiles must be ≥ 6 h apart (their fastest sources are ATS) and Indeed ≥ 24 h. Watchlist sources in a profile run are skipped if they ran < 24 h ago (10 min slack), and ATS < 6 h. Too-frequent crons are rejected in the UI and in `import-seed`; a bad stored cron is skipped at sync and never run.
+- **LLM window:** must be outside 00:00–05:30 and start before 23:00, in config, the UI and the scheduler.
+- **Toggles:** profiles, sources and resumes live in the DB; jobs are rebuilt from them on start and at each sync (tested across a scheduler/engine "restart"). A disabled resume disables its profiles' jobs. Turning a source back on also resets its domain's breaker (§4: the user re-enables).
+- **Notifications:** in-app `notification` rows (`new_jobs` after a run with new jobs, `domain_paused`, `source_disabled`, `digest`), a bell with an unread count, and "New since last visit" on the dashboard (`app_setting last_visit_at`).
+- **Email:** a `Notifier` protocol with `SMTPNotifier` (STARTTLS, optional login), disabled until `SMTP_HOST`/`SMTP_FROM`/`SMTP_TO` are set. The digest covers matches with score ≥ 70 created since the last digest, plus a "not yet scored" section (top 20 by similarity), and is sent only if there's something new; links are http(s) only. An email failure never breaks the window. Settings has a "send test email" button.
+- **Seed:** the §16 YAML format plus optional keys (`must_have`, `max_age_days`, `remote_types`, `schedule_cron`, `enabled`, and a top-level `indeed`). The round trip is lossless. `<CURRENT_EMPLOYER>` ↔ CURRENT_EMPLOYER, so the real name never lands in an export. Watchlist companies with a known ATS (given in the seed or detected) get an ATS source; others get a `watchlist_html` source. `deploy/seed.yaml` carries the §11 profiles and starter watchlist. Its careers URLs are well-known public pages **not verified from CT 102**; `jobhound detect-ats` (CT 110) resolves them, and unresolved ones are shown on Companies. Slugs are never guessed.
+- **Stats:** the §16 field list minus `active_days` (comparison dropped). `test_count` = number of `test_*` functions in `tests/`.
+- **Settings "Test endpoint"** calls only `/_gw/health` and `/v1/models`, neither of which wakes Ryzenous. Scoring weights are shown and set in the env file.

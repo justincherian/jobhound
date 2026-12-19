@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Companies &amp; watchlist</h1>
+<form method="post" action="/companies/add" class="card">
+  <div class="grid2">
+    <label>Company <input name="name" required></label>
+    <label>Careers page URL <input name="careers_url" placeholder="https://..."></label>
+    <label>ATS (optional, if you know it) <select name="ats_type"><option value="">auto-detect</option>{% for a in ['greenhouse','lever','ashby','workday'] %}<option>{{ a }}</option>{% endfor %}</select></label>
+    <label>ATS slug (workday: host/site) <input name="ats_slug"></label>
+  </div>
+  <button class="primary">Add (detects the ATS)</button>
+</form>
+<form method="post" action="/companies/exclude-name" class="card"><label>Exclude a company <input name="name" required></label><button>Exclude</button></form>
+<table><tr><th>Company</th><th>Careers URL</th><th>ATS</th><th>Watchlist</th><th></th></tr>
+{% for c in companies %}<tr>
+  <td>{{ c.name }} {% if c.excluded %}<span class="badge bad">excluded</span>{% endif %}</td>
+  <td>{% if c.careers_url %}<a href="{{ c.careers_url|safe_href }}" rel="noopener noreferrer" target="_blank">{{ c.careers_url[:60] }}</a>{% endif %}</td>
+  <td>{% if c.ats_type %}{{ c.ats_type }} <code>{{ c.ats_slug }}</code>{% elif c.on_watchlist %}<span class="badge warn">unresolved: careers page only</span>{% endif %}</td>
+  <td>{{ 'yes' if c.on_watchlist else '' }}</td>
+  <td>{% if c.careers_url %}<form method="post" action="/companies/{{ c.id }}/detect" style="display:inline"><button>detect</button></form>{% endif %}
+      <form method="post" action="/companies/{{ c.id }}/exclude" style="display:inline"><button>{{ 'include' if c.excluded else 'exclude' }}</button></form></td>
+</tr>{% else %}<tr><td colspan="5" class="muted">No companies yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}
