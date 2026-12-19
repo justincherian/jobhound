@@ -18,6 +18,10 @@ class ScrapingDisabled(FetchRefused):
     reason = "scraping_disabled"
 
 
+class DomainForbidden(FetchRefused):
+    reason = "domain_forbidden"
+
+
 class DomainPaused(FetchRefused):
     reason = "domain_paused"
 

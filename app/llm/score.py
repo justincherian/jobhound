@@ -47,7 +47,8 @@ async def score_item(ctx: LlmContext, item: LlmQueue) -> dict[str, Any]:
         company = s.get(Company, job.company_id) if job.company_id else None
         posting = job_posting_text(job, company)
         master = resume.master
-        suspicious = is_suspicious(job.description_text) or is_suspicious(job.title)
+        suspicious = is_suspicious(job.title, job.description_text, job.location_raw,
+                                   company.name if company else None)
     res: ScoreResult = await call_json(ctx, kind="score", prompt_name="score_job",
                                        messages=build_score_messages(master, posting),
                                        schema=SCORE_JSON_SCHEMA, model_cls=ScoreResult, temperature=0.2)

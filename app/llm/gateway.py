@@ -126,9 +126,19 @@ class Gateway:
         self._model = str(data[0]["id"])
         return self._model
 
+    def _quiet_now(self) -> bool:
+        from app.config import in_quiet_hours
+        from app.timeutil import to_local, utcnow
+
+        now = self.clock.now() if self.clock else utcnow()
+        return in_quiet_hours(to_local(now, self.settings.tz).time())
+
     async def chat(self, messages: list[dict[str, Any]], *, schema_name: str | None = None,
                    schema: dict[str, Any] | None = None, temperature: float = 0.2,
                    max_tokens: int | None = None) -> ChatResult:
+        # Single choke point: no JobHound LLM request ever leaves during quiet hours (00:00-05:30).
+        if self._quiet_now():
+            raise GatewayUnavailable("quiet_hours")
         model = await self.model_id()
         payload: dict[str, Any] = {
             "model": model,
@@ -153,6 +163,8 @@ class Gateway:
             latency = self._mono() - t0
         if r.status_code == 503:
             raise GatewayUnavailable("503", 503)
+        if r.status_code == 429 or r.status_code >= 500:  # overloaded / crashing: stop, don't hammer
+            raise GatewayUnavailable(str(r.status_code), r.status_code)
         if r.status_code >= 400:
             raise GatewayError(r.status_code, "HTTPStatus")
         try:

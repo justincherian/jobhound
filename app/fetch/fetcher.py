@@ -33,11 +33,13 @@ from app.fetch.cache import CacheEntry, HttpCache
 from app.fetch.clock import Clock, RealClock
 from app.fetch.errors import (
     Blocked,
+    DomainForbidden,
     FetchError,
     RobotsDisallowed,
     ScrapingDisabled,
 )
-from app.models import FetchLog
+from app.fetch.locks import FileLocks
+from app.models import DomainState, FetchLog
 from app.timeutil import to_local
 
 MAX_REDIRECTS = 5
@@ -98,8 +100,8 @@ class Fetcher:
         )
         self._global = asyncio.Semaphore(settings.effective_global_concurrency)
         self._domain_locks: dict[str, asyncio.Lock] = {}
-        self._last_request: dict[str, float] = {}
-        self._cooldown_until: dict[str, float] = {}  # backoff: no request to the domain before this (monotonic)
+        # cross-process: per-domain + global-slot lock files; last request / cooldown live in domain_state
+        self._flocks = FileLocks(settings.data_dir / "locks", settings.effective_global_concurrency)
         self._robots: dict[str, tuple[dt.date, urllib.robotparser.RobotFileParser | None]] = {}
         self._robots_locks: dict[str, asyncio.Lock] = {}
 
@@ -113,6 +115,10 @@ class Fetcher:
         await self.aclose()
 
     # ------------------------------------------------------------ policy checks
+    def contact_configured(self) -> bool:
+        c = (self.settings.contact_email or "").strip()
+        return bool(c) and not c.startswith("<") and "@" in c
+
     def scraping_enabled(self) -> bool:
         if not self.settings.scraping_enabled:
             return False
@@ -145,8 +151,15 @@ class Fetcher:
         domain = domain_of(url)
         if not domain:
             raise ValueError("url has no host")
+        if L.is_forbidden_host(domain):  # §0 rule 2: never LinkedIn, on any hop
+            raise DomainForbidden(domain)
+        if urlsplit(url).scheme not in ("http", "https"):
+            raise DomainForbidden(domain, "scheme")
+        kind = L.effective_kind(domain, kind)  # strictest tier for the host, whatever the adapter claims
         if not self.scraping_enabled():
             raise ScrapingDisabled(domain)
+        if not self.contact_configured():  # honest UA needs a real contact address
+            raise ScrapingDisabled(domain, "contact_email_unset")
         self.breaker.check(domain)
 
         body_bytes = _json.dumps(json_body, sort_keys=True).encode() if json_body is not None else None
@@ -155,6 +168,13 @@ class Fetcher:
         if cached and self.cache.is_fresh(cached, self.clock.now()):
             self._log(domain=domain, url=url, method=method, kind=kind, status=cached.status,
                       nbytes=len(cached.body), from_cache=True)
+            if cached.location and 300 <= cached.status < 400:  # cached redirect: follow without a request
+                if hops >= MAX_REDIRECTS:
+                    raise FetchError(domain, cached.status, "TooManyRedirects")
+                next_method = method if cached.status in (307, 308) else "GET"
+                return await self._fetch(cached.location, kind=kind, method=next_method,
+                                         json_body=json_body if next_method == method else None,
+                                         headers=headers, hops=hops + 1, check_robots=check_robots)
             return FetchResult(url=url, final_url=cached.url, status=cached.status, body=cached.body,
                                content_type=cached.content_type, from_cache=True)
 
@@ -179,11 +199,14 @@ class Fetcher:
                 raise Blocked(domain, resp.status_code, "login_redirect")
             if hops >= MAX_REDIRECTS:
                 raise FetchError(domain, resp.status_code, "TooManyRedirects")
-            self.breaker.record_success(domain)
+            # cache the redirect itself so "Run now" inside the TTL doesn't re-request it
+            self.cache.put(key, CacheEntry(url=url, status=resp.status_code, content_type=None, etag=None,
+                                           last_modified=None, fetched_at=self.clock.now(), body=b"",
+                                           location=target))
             next_method = method if resp.status_code in (307, 308) else "GET"
             return await self._fetch(target, kind=kind, method=next_method,
                                      json_body=json_body if next_method == method else None,
-                                     headers=headers, hops=hops + 1, check_robots=True)
+                                     headers=headers, hops=hops + 1, check_robots=check_robots)
 
         ct = resp.headers.get("content-type")
         if resp.status_code == 304 and cached:
@@ -223,22 +246,45 @@ class Fetcher:
                 row.blocked = True
                 row.note = "captcha"
 
+    def _domain_timing(self, domain: str) -> tuple[dt.datetime | None, dt.datetime | None]:
+        with session_scope(self.sm) as s:
+            st = s.get(DomainState, domain)
+            return (st.last_request_at, st.cooldown_until) if st else (None, None)
+
+    def _set_domain_timing(self, domain: str, *, last: dt.datetime | None = None,
+                           cooldown: dt.datetime | None = None) -> None:
+        with session_scope(self.sm) as s:
+            st = s.get(DomainState, domain)
+            if st is None:
+                st = DomainState(domain=domain, consecutive_blocks=0, pause_history=[], disabled=False)
+                s.add(st)
+            if last is not None:
+                st.last_request_at = last
+            if cooldown is not None:
+                st.cooldown_until = cooldown
+
     async def _send_once(self, domain: str, url: str, *, kind: str, method: str, body: bytes | None,
                          headers: dict[str, str]) -> httpx.Response:
-        """One network request under budget, per-domain lock, delay and the global semaphore."""
-        async with self._lock(domain):
+        """One network request: per-domain lock (in-process + file lock across processes), cooldown,
+        jittered delay since the domain's last request (from the DB), re-checks after waiting, budget,
+        then a global slot (in-process semaphore + file slot)."""
+        async with self._lock(domain), self._flocks.domain(domain):
             self.budget.check(domain, kind)
-            cool = self._cooldown_until.get(domain)
-            if cool is not None and cool > self.clock.monotonic():
-                await self.clock.sleep(cool - self.clock.monotonic())
+            last, cool = self._domain_timing(domain)
+            now = self.clock.now()
+            if cool is not None and cool > now:
+                await self.clock.sleep((cool - now).total_seconds())
             lo, hi = L.DELAY_S[kind]
-            last = self._last_request.get(domain)
             if last is not None:
-                wait = self.rng.uniform(lo, hi) - (self.clock.monotonic() - last)
+                wait = self.rng.uniform(lo, hi) - (self.clock.now() - last).total_seconds()
                 if wait > 0:
                     await self.clock.sleep(wait)
-            self.budget.check(domain, kind)  # re-check after waiting (day may have rolled over / others used it)
-            async with self._global:
+            # re-check everything that may have changed while waiting
+            if not self.scraping_enabled():
+                raise ScrapingDisabled(domain)
+            self.breaker.check(domain)
+            self.budget.check(domain, kind)
+            async with self._global, self._flocks.global_slot():
                 t0 = time.monotonic()
                 try:
                     h = dict(headers)
@@ -246,11 +292,11 @@ class Fetcher:
                         h.setdefault("Content-Type", "application/json")
                     resp = await self._client.request(method, url, content=body, headers=h)
                 except httpx.HTTPError as e:
-                    self._last_request[domain] = self.clock.monotonic()
+                    self._set_domain_timing(domain, last=self.clock.now())
                     self._log(domain=domain, url=url, method=method, kind=kind, status=0,
                               note=type(e).__name__, duration_ms=int((time.monotonic() - t0) * 1000))
                     raise FetchError(domain, 0, type(e).__name__) from None
-                self._last_request[domain] = self.clock.monotonic()
+                self._set_domain_timing(domain, last=self.clock.now())
                 blocked = blocks.is_block_status(resp.status_code)
                 self._log(domain=domain, url=url, method=method, kind=kind, status=resp.status_code,
                           nbytes=len(resp.content), blocked=blocked,
@@ -282,8 +328,9 @@ class Fetcher:
                 self._on_block(domain)
                 raise Blocked(domain, status, "retry_after_too_long")
             attempt += 1
-            # Enforced under the domain lock in _send_once, so no other request to this domain slips in.
-            self._cooldown_until[domain] = self.clock.monotonic() + wait
+            # Stored in domain_state and enforced under the domain locks in _send_once, so no other
+            # request to this domain (from this or another process) slips in.
+            self._set_domain_timing(domain, cooldown=self.clock.now() + dt.timedelta(seconds=wait))
 
     async def _check_robots(self, url: str, *, kind: str, method: str) -> None:
         parts = urlsplit(url)

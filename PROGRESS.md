@@ -62,3 +62,11 @@ One entry per phase (SPEC §12). Newest last.
   - a 20 s slow wake succeeds (timeout ≥ 300)
   - the injection fixture is flagged `suspicious_text`, still scored, score clamped
 - `uv run pytest`: 160 passed.
+
+## P5 review fixes (2026-12-19)
+- Fresh-subagent guardrail review of P0–P5: 15 findings (3 HIGH, 5 MEDIUM, 7 LOW), all fixed. Table in DECISIONS.md; regression tests in `tests/test_p5_review_fixes.py`.
+- New: `app/fetch/locks.py` (cross-process fcntl locks), migration `0002` (`domain_state.cooldown_until`).
+- `uv run pytest`: 199 passed.
+
+## Scope change (2026-12-19)
+- Claude Code only: no Hermes build, CT 109 or §16 comparison. SPEC/CLAUDE.md/README amended on `claude-build`; `COMPARE_ACTIVE_DAYS` removed.

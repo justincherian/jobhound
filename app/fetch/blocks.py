@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from app.fetch.limits import BLOCK_STATUS, CAPTCHA_MARKERS
 
 _SCRIPT_STYLE = re.compile(rb"<(script|style)\b[^>]*>.*?</\1\s*>", re.I | re.S)
-_LOGIN_RE = re.compile(r"(log-?in|sign-?in|/(auth|sso|oauth2?)(/|\?|$)|challenge|captcha|checkpoint)", re.I)
+_LOGIN_RE = re.compile(r"(log-?in|sign-?in|authwall|/(auth|sso|oauth2?)(/|\?|$)|challenge|captcha|checkpoint)", re.I)
 
 
 def is_block_status(status: int) -> bool:

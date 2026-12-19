@@ -4,6 +4,7 @@ from app.fetch.errors import (  # noqa: F401
     Blocked,
     BudgetExhausted,
     DomainDisabled,
+    DomainForbidden,
     DomainPaused,
     FetchError,
     FetchRefused,

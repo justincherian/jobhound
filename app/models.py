@@ -188,6 +188,7 @@ class DomainState(Base):
     pause_history: Mapped[list[Any]] = mapped_column(JSON, default=list)  # ISO timestamps of pauses
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
     last_request_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    cooldown_until: Mapped[dt.datetime | None] = mapped_column(DateTime)  # backoff (429/503), cross-process
 
 
 class Notification(Base):

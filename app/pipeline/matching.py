@@ -135,7 +135,7 @@ def match_profile(sm: sessionmaker[Session], settings: Settings, embedder: Embed
         candidates: list[tuple[float, Match]] = []
         for job in jobs:
             company = s.get(Company, job.company_id) if job.company_id else None
-            if is_suspicious(job.description_text) or is_suspicious(job.title):
+            if is_suspicious(job.title, job.description_text, job.location_raw, company.name if company else None):
                 if "suspicious_text" not in (job.flags or []):
                     job.flags = sorted(set(job.flags or []) | {"suspicious_text"})
                 st.suspicious += 1

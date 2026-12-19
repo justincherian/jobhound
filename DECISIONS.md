@@ -75,3 +75,26 @@ Where SPEC.md was ambiguous, the simpler option was picked and written down here
 - **Removed:** the `COMPARE_ACTIVE_DAYS` setting (code, env example, check output) and the planned `import-jobs`/`export-jobs` common format.
 - **Kept, because they're useful on their own:** `import-seed`/`export-seed` (the §16 YAML format, lossless) and `jobhound stats --since … --summary-json` with the §16 field list minus `active_days`.
 - `SPEC-hermes.md` stays in the repo, marked unused in README; deleting it is Justin's call. The remote `hermes-build` branch (at 3efa0f3) is left alone.
+
+## P5 guardrail review (fresh subagent, §12) and fixes
+A fresh `general-purpose` subagent reviewed commit 2ca6dcb against §0, §1, §4, §6, §7 and §8: read-only and offline (it ran the 160 tests, fetched nothing). It found 3 HIGH, 5 MEDIUM and 7 LOW issues. Each was checked against the code and all were fixed; each has a regression test in `tests/test_p5_review_fixes.py`.
+
+| # | Sev | Finding | Fix |
+|---|---|---|---|
+| 1 | HIGH | Quiet hours checked only at batch start; a 23:50 click or a late window could send after 00:00 | `Gateway.chat()` refuses in local quiet hours (single choke point), `drain()` re-checks before every item, `LLM_DAILY_WINDOW` must start before 23:00. Test crosses midnight mid-batch |
+| 2 | HIGH | §4 limits were per process (in-memory locks, delays, cooldowns; check-then-send budget) | `fcntl` lock file per domain held across budget check, delay and request; 3 global slot files; `last_request_at` and the new `cooldown_until` (migration 0002) live in `domain_state`. Tests use two Fetchers sharing a data dir |
+| 3 | HIGH | LinkedIn not blocked in code (§0 rule 2); `authwall` redirect not detected | Hard denylist (linkedin.com, lnkd.in, licdn.com) on every hop → `DomainForbidden`; `authwall` added to the login patterns; only http(s) |
+| 4 | MED | The limit tier came from the adapter, so config could loosen limits (watchlist→indeed.com, Workday host=indeed) | The fetcher applies the strictest tier per host: known aggregator hosts are always `aggregator`, and `ats` holds only on known ATS API hosts (otherwise `watchlist`). The Workday host must be `*.myworkdayjobs.com` (else `bad_config`, no request) |
+| 5 | MED | Kill switch and breaker not re-checked after a backoff wait | Re-checked in `_send_once` after the cooldown/delay, right before sending |
+| 6 | MED | Tag neutralization was case/whitespace-sensitive and only covered its own tag | `prompts.defang()`: case-insensitive regex over all prompt and role tags → `[tag]`; the same tags are in the injection patterns |
+| 7 | MED | Non-503 gateway errors (5xx/429) failed an item and moved on: polling in effect | 429 and any 5xx → `GatewayUnavailable`, so the batch stops and the rest stays queued |
+| 8 | MED | The import guard missed `from urllib import request`, dynamic imports, socket/ssl/asyncio streams, and allowed all of `fetch/` | Guard checks `module.alias`, `__import__`/`import_module` literals, socket/ssl/smtplib/etc. and connection attributes; allowance narrowed to `fetch/fetcher.py`, `llm/gateway.py` (and `notify/smtp.py` for P8) |
+| 9 | LOW | robots.txt redirecting on the same host deadlocked on the robots lock | Redirect hops keep `check_robots=False` for robots fetches |
+| 10 | LOW | Injection check missed company/location and was whitespace-sensitive | `is_suspicious(*fields)` collapses whitespace; title, description, location and company are all checked |
+| 11 | LOW | The UA could go out as `contact: <CONTACT_EMAIL>` | The fetcher refuses to scrape (`contact_email_unset`) until a real address is set |
+| 12 | LOW | Wake/call budgets unbounded; retry-once could push a window to 61 calls | `LLM_MAX_AUTO_WAKES_PER_DAY` 0–1, `LLM_MAX_CALLS_PER_WINDOW` 1–60, `LLM_MAX_CALLS_PER_CLICK` 1–200 (default 60); the cap is checked before **every** call, retries included |
+| 13 | LOW | `source.domain` never set by app code, so breaker pauses didn't reach sources | `run_source` sets it from `adapter.domain_for()` |
+| 14 | LOW | The test network guard covered TCP connect only | DNS (`getaddrinfo`) and UDP `sendto` blocked too |
+| 15 | LOW | 3xx responses weren't cached (re-requested inside the TTL) and reset the block count | Redirects are cached for the TTL and followed from cache; a redirect no longer counts as a success |
+
+Risks it noted for §7/§8, handled in P6/P7: stable bullet ids for `source_bullet_id`; the banned-phrase regenerate is capped at one retry, under the per-click call cap; all P6/P7 LLM work goes through queue processors, so `drain()` policy applies, and quiet hours are also enforced in `Gateway.chat()`.

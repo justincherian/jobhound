@@ -15,6 +15,8 @@ import pytest
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 _real_connect = socket.socket.connect
 _real_connect_ex = socket.socket.connect_ex
+_real_getaddrinfo = socket.getaddrinfo
+_real_sendto = socket.socket.sendto
 
 
 def _allowed(address) -> bool:
@@ -40,10 +42,25 @@ def _guard_connect_ex(self, address):
     return _real_connect_ex(self, address)
 
 
+def _guard_getaddrinfo(host, *a, **kw):
+    if host is not None and str(host if not isinstance(host, bytes) else host.decode()) not in _LOOPBACK:
+        raise NetworkBlocked(f"tests must not resolve hostnames: {host!r}")
+    return _real_getaddrinfo(host, *a, **kw)
+
+
+def _guard_sendto(self, data, *args):
+    address = args[-1] if args else None
+    if not _allowed(address):
+        raise NetworkBlocked(f"tests must not use the network: sendto {address!r}")
+    return _real_sendto(self, data, *args)
+
+
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _guard_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", _guard_connect_ex)
+    monkeypatch.setattr(socket.socket, "sendto", _guard_sendto)
+    monkeypatch.setattr(socket, "getaddrinfo", _guard_getaddrinfo)
     yield
 
 

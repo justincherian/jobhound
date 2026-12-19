@@ -19,6 +19,8 @@ from app.fetch import limits as L
 
 QUIET_START = dt.time(0, 0)
 QUIET_END = dt.time(5, 30)
+# A window must leave room to finish before quiet hours start (a batch also stops at 00:00).
+WINDOW_LATEST = dt.time(23, 0)
 
 
 def in_quiet_hours(t: dt.time) -> bool:
@@ -46,8 +48,9 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 300.0
     llm_max_tokens: int = 2000
     llm_daily_window: dt.time = dt.time(7, 20)
-    llm_max_calls_per_window: int = 60
-    llm_max_auto_wakes_per_day: int = 1
+    llm_max_calls_per_window: int = Field(60, ge=1, le=60)
+    llm_max_auto_wakes_per_day: int = Field(1, ge=0, le=1)  # SPEC §14: at most one automatic wake a day
+    llm_max_calls_per_click: int = Field(60, ge=1, le=200)
 
     # --- scraping (§4) ---
     scraping_enabled: bool = True
@@ -80,6 +83,8 @@ class Settings(BaseSettings):
     def _window_not_quiet(cls, v: dt.time) -> dt.time:
         if in_quiet_hours(v):
             raise ValueError("LLM_DAILY_WINDOW must be outside quiet hours 00:00-05:30")
+        if v >= WINDOW_LATEST:
+            raise ValueError("LLM_DAILY_WINDOW must start before 23:00 so a batch can't run into quiet hours")
         return v
 
     @field_validator("llm_timeout_s")

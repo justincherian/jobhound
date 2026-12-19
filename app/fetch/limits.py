@@ -52,3 +52,29 @@ CAPTCHA_MARKERS: Final = (
     "unusual traffic",
     "verify you are human",
 )
+
+# Host classes. The fetcher applies the STRICTEST tier for a host, whatever the adapter claims:
+# a known aggregator host is always "aggregator"; "ats" is only honored on known ATS API hosts
+# (anything else claiming "ats" is treated as "watchlist").
+FORBIDDEN_HOST_SUFFIXES: Final = ("linkedin.com", "lnkd.in", "licdn.com")  # §0 rule 2: never LinkedIn
+AGGREGATOR_HOST_SUFFIXES: Final = ("indeed.com", "glassdoor.com", "ziprecruiter.com", "monster.com",
+                                   "simplyhired.com", "careerbuilder.com", "dice.com", "builtin.com",
+                                   "wellfound.com", "angel.co")
+ATS_HOST_SUFFIXES: Final = ("boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "myworkdayjobs.com")
+
+
+def _host_matches(host: str, suffixes: tuple[str, ...]) -> bool:
+    host = host.lower().rstrip(".")
+    return any(host == s or host.endswith("." + s) for s in suffixes)
+
+
+def is_forbidden_host(host: str) -> bool:
+    return _host_matches(host, FORBIDDEN_HOST_SUFFIXES)
+
+
+def effective_kind(host: str, claimed: str) -> str:
+    if _host_matches(host, AGGREGATOR_HOST_SUFFIXES):
+        return "aggregator"
+    if claimed == "ats" and not _host_matches(host, ATS_HOST_SUFFIXES):
+        return "watchlist"
+    return claimed

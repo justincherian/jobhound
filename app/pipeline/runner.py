@@ -34,7 +34,16 @@ async def run_source(sm: sessionmaker[Session], fetcher: Fetcher, source_id: int
         s.flush()
         run_id = run.id
     adapter_cls = ADAPTERS[stype]
-    domain = adapter_cls.domain_for(params)
+    try:
+        domain = adapter_cls.domain_for(params)
+    except (KeyError, ValueError) as e:
+        summary = {"source_id": source_id, "type": stype, "status": "bad_config", "error_class": type(e).__name__}
+        _finish(sm, run_id, fetcher, "bad_config", summary)
+        return summary
+    with session_scope(sm) as s:  # keep source.domain in sync so breaker pauses/disables reach the source
+        src = s.get(Source, source_id)
+        if src.domain != domain:
+            src.domain = domain
     summary: dict[str, Any] = {"source_id": source_id, "type": stype, "domain": domain}
     if not enabled:
         summary["status"] = "disabled"

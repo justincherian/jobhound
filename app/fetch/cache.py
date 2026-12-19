@@ -1,6 +1,6 @@
 """On-disk HTTP cache, 24 h TTL (SPEC §4).
 
-Key = sha256(method, url, request body). Only 200 responses are stored.
+Key = sha256(method, url, request body). Only 200s and 3xx redirects are stored.
 A fresh entry is served without any request, even on "Run now".
 """
 
@@ -23,6 +23,7 @@ class CacheEntry:
     last_modified: str | None
     fetched_at: dt.datetime
     body: bytes
+    location: str | None = None  # cached 3xx redirects
 
 
 class HttpCache:
@@ -60,6 +61,7 @@ class HttpCache:
             last_modified=meta.get("last_modified"),
             fetched_at=dt.datetime.fromisoformat(meta["fetched_at"]),
             body=body,
+            location=meta.get("location"),
         )
 
     def is_fresh(self, entry: CacheEntry, now: dt.datetime) -> bool:
@@ -86,6 +88,7 @@ class HttpCache:
                     "etag": entry.etag,
                     "last_modified": entry.last_modified,
                     "fetched_at": entry.fetched_at.isoformat(),
+                    "location": entry.location,
                 }
             )
         )

@@ -24,9 +24,13 @@ class WorkdayAdapter(SourceAdapter):
 
     @staticmethod
     def domain_for(params: dict[str, Any]) -> str:
-        return params["host"].lower()
+        host = params["host"].lower()
+        if not (host.endswith(".myworkdayjobs.com") or host == "myworkdayjobs.com"):
+            raise ValueError("workday host must be *.myworkdayjobs.com")
+        return host
 
     async def discover(self, params: dict[str, Any], prefilter: PreFilter = keep_all) -> list[RawJob]:
+        self.domain_for(params)  # validates the host
         host, tenant, site = split_slug(params)
         base = f"https://{host}/wday/cxs/{tenant}/{site}"
         search = params.get("search_text", "")

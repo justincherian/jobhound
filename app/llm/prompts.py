@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -35,7 +36,17 @@ def prompt_hash(*parts: str) -> str:
     return h.hexdigest()
 
 
+# Every tag our prompts use, plus role-like tags. Any of them inside untrusted text is defanged
+# (case-insensitive, any whitespace/attributes), so data can't close its wrapper or open a new one.
+PROMPT_TAGS = ("job_posting", "resume", "resume_text", "master_resume", "tailored_resume", "user_notes",
+               "notes", "instructions", "system", "assistant", "user", "tool")
+_TAG_RE = re.compile(r"<\s*(/?)\s*(" + "|".join(PROMPT_TAGS) + r")\b[^>]*>", re.I)
+
+
+def defang(text: str) -> str:
+    return _TAG_RE.sub(lambda m: f"[{m.group(1)}{m.group(2)}]", text)
+
+
 def tag(name: str, text: str) -> str:
-    """Wrap untrusted text in XML-style tags, neutralizing any closing tag inside it."""
-    safe = text.replace(f"</{name}>", f"</ {name}>").replace(f"<{name}>", f"< {name}>")
-    return f"<{name}>\n{safe}\n</{name}>"
+    """Wrap untrusted text in XML-style tags, defanging any prompt tag inside it."""
+    return f"<{name}>\n{defang(text)}\n</{name}>"

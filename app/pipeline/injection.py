@@ -18,7 +18,7 @@ _PATTERNS = [
     r"\bscore this 100\b",
     r"\bfit_score\b",
     r"\b(give|assign) (this|the|every|each) (candidate|applicant) (a )?(score|rating)",
-    r"<\s*/?\s*(system|assistant|instructions?)\s*>",
+    r"<\s*/?\s*(system|assistant|instructions?|job_posting|resume|resume_text|user|tool)\b[^>]*>",
     r"\[\s*(system|inst)\s*\]",
     r"###\s*(instruction|system)",
     r"\bas an ai\b",
@@ -27,5 +27,13 @@ _PATTERNS = [
 _RX = re.compile("|".join(f"(?:{p})" for p in _PATTERNS), re.I)
 
 
-def is_suspicious(text: str | None) -> bool:
-    return bool(text) and _RX.search(text) is not None
+_WS = re.compile(r"\s+")
+
+
+def is_suspicious(*texts: str | None) -> bool:
+    """True if any of the texts (title, company, location, description...) contains an
+    instruction-like phrase. Whitespace is collapsed first ("ignore\nprevious")."""
+    for text in texts:
+        if text and _RX.search(_WS.sub(" ", text)):
+            return True
+    return False

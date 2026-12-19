@@ -361,26 +361,51 @@ def test_config_can_lower_limits(tmp_path):
 
 
 # ------------------------------------------------------------------ architecture guard
-FORBIDDEN = {"httpx", "aiohttp", "requests", "urllib.request", "urllib3", "http.client", "playwright"}
-ALLOWED_DIRS = {"fetch"}
-ALLOWED_FILES = {"llm/gateway.py"}  # the LLM gateway client (CT 104 only), not a scraper
+FORBIDDEN = {"httpx", "aiohttp", "requests", "urllib.request", "urllib3", "http.client", "playwright", "socket",
+             "ssl", "pycurl", "websockets", "smtplib", "ftplib", "telnetlib", "xmlrpc.client"}
+FORBIDDEN_ATTRS = {"open_connection", "create_connection", "start_tls", "urlopen"}
+ALLOWED_FILES = {
+    "fetch/fetcher.py": {"httpx"},          # the politeness layer: the only scraper network path
+    "llm/gateway.py": {"httpx"},            # the LLM gateway client (CT 104 only)
+    "notify/smtp.py": {"smtplib", "ssl"},   # email digest (P8), off until configured
+}
+
+
+def _imports(tree: ast.AST):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                yield a.name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield node.module
+            for a in node.names:  # "from urllib import request" -> urllib.request
+                yield f"{node.module}.{a.name}"
+        elif isinstance(node, ast.Call):
+            f = node.func
+            name = f.attr if isinstance(f, ast.Attribute) else (f.id if isinstance(f, ast.Name) else "")
+            if name in ("__import__", "import_module") and node.args and isinstance(node.args[0], ast.Constant):
+                yield str(node.args[0].value)
 
 
 def test_only_fetch_imports_http_clients():
     app_dir = Path(__file__).resolve().parent.parent / "app"
     offenders = []
     for py in app_dir.rglob("*.py"):
-        rel = py.relative_to(app_dir)
-        if rel.parts[0] in ALLOWED_DIRS or rel.as_posix() in ALLOWED_FILES:
-            continue
+        rel = py.relative_to(app_dir).as_posix()
+        allowed = ALLOWED_FILES.get(rel, set())
         tree = ast.parse(py.read_text())
+        for n in _imports(tree):
+            hit = next((f for f in FORBIDDEN if n == f or n.startswith(f + ".")), None)
+            if hit and hit not in allowed:
+                offenders.append(f"{rel}: {n}")
         for node in ast.walk(tree):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module]
-            for n in names:
-                if any(n == f or n.startswith(f + ".") for f in FORBIDDEN):
-                    offenders.append(f"{rel}: {n}")
+            if isinstance(node, ast.Attribute) and node.attr in FORBIDDEN_ATTRS and rel not in ALLOWED_FILES:
+                offenders.append(f"{rel}: .{node.attr}")
     assert offenders == []
+
+
+def test_guard_catches_from_import_forms():
+    tree = ast.parse("from urllib import request\nfrom http import client\nimport importlib\n"
+                     "importlib.import_module('httpx')")
+    names = set(_imports(tree))
+    assert {"urllib.request", "http.client", "httpx"} <= names

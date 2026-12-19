@@ -27,6 +27,10 @@ class LlmParseError(Exception):
     pass
 
 
+class CallBudgetSpent(Exception):
+    """The per-window / per-click call cap is reached: stop before sending."""
+
+
 class ItemFailed(Exception):
     def __init__(self, reason: str) -> None:
         self.reason = reason
@@ -40,6 +44,7 @@ class LlmContext:
     gateway: Gateway
     clock: Any
     origin: str = "auto"
+    max_calls: int = 60
     calls: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
@@ -97,6 +102,8 @@ async def call_json(ctx: LlmContext, *, kind: str, prompt_name: str, messages: l
     phash = prompt_hash(*(json.dumps(m, sort_keys=True) for m in messages))
     last_err = "ParseError"
     for attempt in range(2):
+        if ctx.calls >= ctx.max_calls:
+            raise CallBudgetSpent()
         res = await ctx.gateway.chat(messages, schema_name=prompt_name, schema=schema, temperature=temperature,
                                      max_tokens=max_tokens)
         ctx.calls += 1
@@ -118,6 +125,8 @@ async def call_json(ctx: LlmContext, *, kind: str, prompt_name: str, messages: l
 async def call_text(ctx: LlmContext, *, kind: str, prompt_name: str, messages: list[dict[str, Any]],
                     temperature: float = 0.4, max_tokens: int | None = None) -> str:
     phash = prompt_hash(*(json.dumps(m, sort_keys=True) for m in messages))
+    if ctx.calls >= ctx.max_calls:
+        raise CallBudgetSpent()
     res = await ctx.gateway.chat(messages, temperature=temperature, max_tokens=max_tokens)
     ctx.calls += 1
     ctx.tokens_in += res.tokens_in
@@ -157,8 +166,8 @@ async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway,
     origin='user': a click; item_ids are the items the user asked for."""
     load_processors()
     now = clock.now()
-    if max_calls is None:
-        max_calls = settings.llm_max_calls_per_window if origin == "auto" else 10_000
+    cap = settings.llm_max_calls_per_window if origin == "auto" else settings.llm_max_calls_per_click
+    max_calls = cap if max_calls is None else min(max_calls, cap)
     # local quiet hours: send nothing at all (not even the health check)
     if policy.local_quiet_now(settings, now):
         return DrainResult("quiet_hours", policy.MESSAGES["quiet_hours"], remaining=queued_count(sm))
@@ -175,10 +184,13 @@ async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway,
         return DrainResult(dec.reason, dec.message, remaining=queued_count(sm))
     if dec.will_wake:
         policy.record_wake(sm, origin, now)
-    ctx = LlmContext(settings, sm, gateway, clock, origin=origin)
+    ctx = LlmContext(settings, sm, gateway, clock, origin=origin, max_calls=max_calls)
     out = DrainResult("ok", dec.message, woke=dec.will_wake)
     for item_id in ids:
         if ctx.calls >= max_calls:
+            break
+        if policy.local_quiet_now(settings, clock.now()):  # a batch never runs into quiet hours
+            out.status, out.message = "quiet_hours", policy.MESSAGES["quiet_hours"]
             break
         with session_scope(sm) as s:
             item = s.get(LlmQueue, item_id)
@@ -197,7 +209,14 @@ async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway,
             result = await fn(ctx, item)
         except GatewayUnavailable as e:
             _set(sm, item_id, "queued", f"unavailable:{e.reason}", None, clock)
-            out.status, out.message = "stopped_503", policy.MESSAGES["gaming"]
+            if e.reason == "quiet_hours":
+                out.status, out.message = "quiet_hours", policy.MESSAGES["quiet_hours"]
+            else:
+                out.status, out.message = "stopped_503", policy.MESSAGES["gaming"]
+            out.item_status[item_id] = "queued"
+            break
+        except CallBudgetSpent:
+            _set(sm, item_id, "queued", None, None, clock)
             out.item_status[item_id] = "queued"
             break
         except LlmParseError as e:
