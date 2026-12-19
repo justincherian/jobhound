@@ -30,7 +30,9 @@ say() { printf '[install] %s\n' "$*"; }
 die() { printf '[install] ERROR: %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "run as root (inside the CT)"
-[ -f "$APP/pyproject.toml" ] && [ -f "$APP/uv.lock" ] || die "$APP is not an unpacked JobHound release"
+if [ ! -f "$APP/pyproject.toml" ] || [ ! -f "$APP/uv.lock" ]; then
+  die "$APP is not an unpacked JobHound release"
+fi
 [ -f "$APP/VERSION" ] || say "warning: $APP/VERSION missing (record the commit hash there)"
 
 # --- system packages (installed in D3; checked here, never installed silently) ---
