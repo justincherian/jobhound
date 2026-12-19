@@ -108,3 +108,32 @@ Risks it noted for §7/§8, handled in P6/P7: stable bullet ids for `source_bull
 - **PDF:** `soffice --headless --convert-to pdf` with `HOME={data_dir}/home`. Tests for it are `system`-marked (CT 110).
 - **"Find jobs for this resume now"** creates (or reuses) a temporary profile linked to the resume. It uses the union of the enabled profiles' title keywords (or the resume's own job titles if there are no profiles) and the first profile's filters. It runs `run_profile` in the background (budgets and cache apply), then scores that profile's queued matches as a user action.
 - **No auth/CSRF on the UI:** LAN only behind the CT firewall (§0 rule 7, §15 D2). Jinja autoescape is on, so scraped and resume text is never rendered as HTML.
+
+## P7 (tailoring + cover letters)
+- **Tailor diff:** the LLM returns a flat list of changes: `reorder_bullets`, `rephrase_bullet` (with `source_bullet_id`), `drop_bullet`, `reorder_skills`, `summary_rewrite`. All fields are always present, which suits llama.cpp's JSON-schema grammar better than `anyOf`. Each change is validated in code (`app/resume/tailor.py`):
+  - a rephrase must cite an existing bullet and pass the guardrail, with numbers checked against *that* bullet
+  - a reorder must be a permutation of the role's bullet ids
+  - a skills reorder may only contain that category's existing items
+  - a summary rewrite must pass the guardrail against the whole master
+  - a drop must name an existing bullet
+
+  Blocked changes are shown red with their issues, and their checkboxes are disabled.
+- **Accept is server-side and re-validates** every selected change against the *current* master and posting, so a tampered draft or crafted POST can't get a blocked change in. Accepting creates a `resume_version(status=accepted, job_id)`. The master changes only through the separate "Apply to master" action, which snapshots the old master first.
+- **Guardrail rules** (`app/resume/guardrail.py`). A change is blocked if it introduces:
+  - a number that isn't in the cited bullet (or, with no citation, not in the master)
+  - a proper noun, acronym or tool-like token (C++, ROS2, Node.js) found nowhere in the master
+  - a common tool/skill word not in the master (a lexicon, so lowercase "kubernetes" is caught too)
+  - a content word lifted from the posting that the master doesn't contain (keyword stuffing)
+- **Keyword coverage** is informational: lexicon skills, acronyms and tool-like terms in the posting, plus the profiles' must-haves, found vs. missing in the version. Nothing is ever added automatically.
+- **Cover letters** are structured output (greeting, paragraphs with `evidence_bullet_ids`, requirements addressed, closing). Checks:
+  - banned phrases (config `BANNED_PHRASES`)
+  - 250–350 body words (`LETTER_MIN_WORDS`/`LETTER_MAX_WORDS`) and 3–4 paragraphs
+  - unknown evidence ids
+  - anti-fabrication: proper nouns and tools must appear in resume + posting + the user's notes (a letter has to name the company and its requirements); a lexicon skill must be in the **resume or notes**, even if the posting asks for it; numbers must be in the resume or notes (a posting's "5+ years" isn't the candidate's)
+
+  If a check fails, the letter is regenerated **once**, with the failed checks as feedback (2 calls maximum, within the per-click call cap). If it still fails, it's stored with `blocked=true` and export is refused. An edit the user saves is a new version authored by the user: the checks re-run and are shown, but export is allowed, because the user is the author. Every version is stored.
+- **Hidden/rejected never resurface:** a new match row for a job (e.g. under a newly created profile) inherits a hidden/rejected status from the job's other matches.
+- **Jobs pages:**
+  - The list ranks each job by its best match over profiles (or the selected profile), hides hidden/rejected unless that status is filtered, and badges "not yet scored" and "suspicious text".
+  - Opening a job marks `new` → `seen`. Save, Hide, Mark applied and Reject apply to all of the job's matches.
+  - Posting HTML is never rendered: Jinja autoescape plus `<pre>`, and outbound links use `rel=noopener noreferrer`.

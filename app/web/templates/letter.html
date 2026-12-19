@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Cover letter {% if job %}for {{ job.title }}{% endif %}</h1>
+<p>Letter {{ cl.id }} · {{ (cl.meta or {}).get('author','llm') }} · tone {{ (cl.meta or {}).get('tone','direct') }} · {{ words }} words{% if job %} · <a href="/jobs/{{ job.id }}">back to job</a>{% endif %}</p>
+{% set issues = (cl.meta or {}).get('issues') or [] %}
+{% if issues %}<div class="card {{ 'blocked' if (cl.meta or {}).get('blocked') else 'warnbox' }}">
+  <strong>{% if (cl.meta or {}).get('blocked') %}Failed the automatic checks (export disabled until you edit and save):{% else %}Check these before sending:{% endif %}</strong>
+  {% for i in issues %}<span class="badge bad">{{ i.kind.replace('_',' ') }}: {{ i.token }}</span> {% endfor %}</div>{% endif %}
+<form method="post" action="/letters/{{ cl.id }}/save">
+  <textarea name="text" rows="22">{{ cl.text }}</textarea>
+  <p><button class="primary">Save as new version</button></p>
+</form>
+{% if not (cl.meta or {}).get('blocked') %}<p>Export: <a href="/letters/{{ cl.id }}/download.docx">DOCX</a> · <a href="/letters/{{ cl.id }}/download.pdf">PDF</a> · <a href="/letters/{{ cl.id }}/download.md">Markdown</a></p>{% endif %}
+<h2>Versions</h2>
+<ul>{% for v in versions %}<li><a href="/letters/{{ v.id }}">letter {{ v.id }}</a> · {{ (v.meta or {}).get('author','llm') }} · {{ v.created_at.strftime('%Y-%m-%d %H:%M') }}</li>{% endfor %}</ul>
+{% endblock %}

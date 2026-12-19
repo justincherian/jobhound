@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ job.title }}</h1>
+<p><strong>{{ company.name if company else '' }}</strong> · {{ job.location_raw or 'location unknown' }} · {{ job.remote_type }}
+  {% if job.salary_min or job.salary_max %}· ${{ '{:,.0f}'.format(job.salary_min or 0) }}–{{ '{:,.0f}'.format(job.salary_max or 0) }}{% endif %}
+  {% if job.posted_at %}· posted {{ job.posted_at.strftime('%Y-%m-%d') }}{% endif %}
+  {% if job.canonical_url %}· <a href="{{ job.canonical_url }}" rel="noopener noreferrer" target="_blank">original posting</a>{% endif %}</p>
+{% for f in job.flags or [] %}<span class="badge {{ 'bad' if f == 'suspicious_text' else 'warn' }}">{{ f.replace('_',' ') }}</span> {% endfor %}
+<div class="actions">
+  {% for s in ['saved','applied','hidden','rejected'] %}<form method="post" action="/jobs/{{ job.id }}/status" style="display:inline"><input type="hidden" name="status" value="{{ s }}"><button>{{ {'saved':'Save','applied':'Mark applied','hidden':'Hide','rejected':'Reject'}[s] }}</button></form>{% endfor %}
+  <form method="post" action="/jobs/{{ job.id }}/score" style="display:inline"><button class="primary">Score now</button></form>
+</div>
+<div class="grid2">
+<section>
+  <h2>Score</h2>
+  {% for m, p in matches %}
+  <div class="card">
+    <strong>{{ p.name if p else 'profile' }}</strong> · status {{ m.status }} · rank {{ rank(m) }}
+    · similarity {{ '%.2f'|format(m.embed_score or 0) }}
+    {% if not m.passed_filters %}<span class="badge warn">filtered: {{ (m.filter_notes or [])|join(', ') }}</span>{% endif %}
+    {% if m.llm_score is not none %}
+      <p><strong>{{ m.llm_score|int }}/100</strong> · {{ m.rationale.recommend }} · seniority {{ m.rationale.seniority_match }}</p>
+      <p><em>{{ m.rationale.one_line_pitch }}</em></p>
+      {% if m.rationale.matched_requirements %}<p>Matched:</p><ul>{% for x in m.rationale.matched_requirements %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      {% if m.rationale.gaps %}<p>Gaps:</p><ul>{% for x in m.rationale.gaps %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      {% if m.rationale.dealbreakers %}<p class="bad">Dealbreakers:</p><ul>{% for x in m.rationale.dealbreakers %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    {% else %}<p><span class="badge">not yet scored</span>{% if pending %} queued for the LLM{% endif %}</p>{% endif %}
+  </div>
+  {% else %}<p class="muted">No profile matches yet.</p>{% endfor %}
+  <h2>Tailor resume</h2>
+  {% if resumes %}
+  <form method="post" action="/jobs/{{ job.id }}/tailor">
+    <select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
+    <button class="primary">Propose tailored edits</button> <span class="muted">may wake the GPU PC (~30 s)</span>
+  </form>{% else %}<p class="muted">Upload and confirm a resume first.</p>{% endif %}
+  {% for d in drafts %}<div><a href="/tailor/{{ d.id }}">version {{ d.id }}</a> · {{ d.status }} · {{ d.created_at.strftime('%Y-%m-%d %H:%M') }}</div>{% endfor %}
+  <h2>Cover letter</h2>
+  {% if resumes %}
+  <form method="post" action="/jobs/{{ job.id }}/cover-letter">
+    <label>Resume <select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+    <label>Tailored version (optional) <select name="resume_version_id"><option value="">master</option>{% for d in drafts if d.status == 'accepted' %}<option value="{{ d.id }}">version {{ d.id }}</option>{% endfor %}</select></label>
+    <label>Notes <textarea name="notes" rows="2" placeholder="e.g. mention I relocated from Detroit"></textarea></label>
+    <label>Tone <select name="tone">{% for t in tones %}<option>{{ t }}</option>{% endfor %}</select></label>
+    <button class="primary">Write cover letter</button>
+  </form>{% endif %}
+  {% for c in letters %}<div><a href="/letters/{{ c.id }}">letter {{ c.id }}</a> · {{ (c.meta or {}).get('author','llm') }}{% if (c.meta or {}).get('blocked') %} <span class="badge bad">failed checks</span>{% endif %}</div>{% endfor %}
+  <h2>Sources</h2>
+  <ul>{% for l in links %}<li>{% if l.source_url %}<a href="{{ l.source_url }}" rel="noopener noreferrer" target="_blank">{{ l.source_url[:80] }}</a>{% endif %}</li>{% endfor %}</ul>
+</section>
+<section>
+  <h2>Description</h2>
+  <pre class="source">{{ job.description_text or '' }}</pre>
+</section>
+</div>
+{% endblock %}

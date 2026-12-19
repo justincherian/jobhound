@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     rank_llm_weight: float = 0.7
     rank_embed_weight: float = 30.0
 
+    # --- cover letters (§8) ---
+    banned_phrases: list[str] = [
+        "I am writing to express my interest", "passionate", "thrilled", "perfect fit", "synergy",
+        "fast-paced environment", "hit the ground running",
+    ]
+    letter_min_words: int = 250
+    letter_max_words: int = 350
+
     # --- email (§9), disabled until configured ---
     smtp_host: str = ""
     smtp_port: int = 587

@@ -54,3 +54,80 @@ SCORE_JSON_SCHEMA = {
         "recommend": {"type": "string", "enum": ["apply", "maybe", "skip"]},
     },
 }
+
+
+# ------------------------------------------------------------------ tailoring (§7)
+CHANGE_TYPES = ("reorder_bullets", "rephrase_bullet", "drop_bullet", "reorder_skills", "summary_rewrite")
+
+
+class TailorChange(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    type: Literal["reorder_bullets", "rephrase_bullet", "drop_bullet", "reorder_skills", "summary_rewrite"]
+    role_id: str = ""
+    source_bullet_id: str = ""
+    text: str = ""
+    order: list[str] = Field(default_factory=list)
+    category: str = ""
+    items: list[str] = Field(default_factory=list)
+    reason: str = ""
+
+
+class TailorProposal(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    changes: list[TailorChange] = Field(default_factory=list)
+
+    @field_validator("changes")
+    @classmethod
+    def _cap(cls, v):
+        return v[:60]
+
+
+TAILOR_JSON_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["changes"],
+    "properties": {"changes": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False,
+        "required": ["type", "role_id", "source_bullet_id", "text", "order", "category", "items", "reason"],
+        "properties": {
+            "type": {"type": "string", "enum": list(CHANGE_TYPES)},
+            "role_id": {"type": "string"}, "source_bullet_id": {"type": "string"}, "text": {"type": "string"},
+            "order": {"type": "array", "items": {"type": "string"}}, "category": {"type": "string"},
+            "items": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"}}}}},
+}
+
+
+# ------------------------------------------------------------------ cover letters (§8)
+class LetterParagraph(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    text: str
+    evidence_bullet_ids: list[str] = Field(default_factory=list)
+
+
+class LetterRequirement(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    requirement: str
+    evidence_bullet_ids: list[str] = Field(default_factory=list)
+
+
+class CoverLetterOut(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    greeting: str = "Dear Hiring Team,"
+    paragraphs: list[LetterParagraph]
+    requirements_addressed: list[LetterRequirement] = Field(default_factory=list)
+    closing: str = "Sincerely,"
+
+
+LETTER_JSON_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["greeting", "paragraphs", "requirements_addressed", "closing"],
+    "properties": {
+        "greeting": {"type": "string"},
+        "paragraphs": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["text", "evidence_bullet_ids"],
+            "properties": {"text": {"type": "string"}, "evidence_bullet_ids": {"type": "array", "items": {"type": "string"}}}}},
+        "requirements_addressed": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["requirement", "evidence_bullet_ids"],
+            "properties": {"requirement": {"type": "string"},
+                           "evidence_bullet_ids": {"type": "array", "items": {"type": "string"}}}}},
+        "closing": {"type": "string"},
+    },
+}

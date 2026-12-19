@@ -80,3 +80,9 @@ One entry per phase (SPEC §12). Newest last.
   - the scanned PDF goes to the image path
   - the PDF render test is `system`-marked (skipped in CT 102, runs in CT 110)
 - `uv run pytest`: 220 passed, 2 skipped (system).
+
+## P7 Tailor + cover letters (2026-12-19)
+- `app/resume/tailor.py` (validate/review/apply changes, server-side accept, apply to master, keyword coverage, `tailor` processor), `app/letters/generate.py` (`cover_letter` processor with checks and a single regenerate, user edits, DOCX/PDF/MD export), prompts `tailor_resume.md` and `cover_letter.md`, schemas.
+- Web: Jobs list (filters/sort/badges), job detail (score breakdown, actions, tailor, cover letter), tailor diff page (per-change accept, red blocked changes, keyword coverage, downloads, apply to master), letter page (edit, versions, export).
+- Acceptance: an injected fake metric (35%) is blocked and can't be accepted even through a crafted POST; the banned-phrase test passes (one regenerate; if it persists, export is blocked until the user edits).
+- `uv run pytest`: 249 passed, 2 skipped (system).

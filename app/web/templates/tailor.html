@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Tailored resume {% if job %}for {{ job.title }}{% endif %}</h1>
+<p>Version {{ v.id }} · <strong>{{ v.status }}</strong>{% if job %} · <a href="/jobs/{{ job.id }}">back to job</a>{% endif %}</p>
+{% if v.status == 'draft' %}
+<p class="muted">Tick the changes you want. Changes marked red add facts that aren't in your master resume and can't be accepted.</p>
+<form method="post" action="/tailor/{{ v.id }}/accept">
+{% for c in changes %}{% set i = loop.index0 %}
+  <div class="card {{ 'blocked' if c.blocked else 'ok-change' }}">
+    <label><input type="checkbox" name="change" value="{{ i }}" {% if c.blocked %}disabled{% else %}checked{% endif %}>
+      <strong>{{ c.type.replace('_',' ') }}</strong> {% if c.source_bullet_id %}<code>{{ c.source_bullet_id }}</code>{% endif %}{% if c.role_id %} <code>{{ c.role_id }}</code>{% endif %}{% if c.category %} {{ c.category }}{% endif %}</label>
+    {% if c.type in ['rephrase_bullet','summary_rewrite'] %}
+      <div class="diff-del">{{ c.original }}</div><div class="diff-add">{{ c.text }}</div>
+    {% elif c.type == 'drop_bullet' %}<div class="diff-del">{{ c.original }}</div>
+    {% elif c.type == 'reorder_skills' %}<div class="diff-del">{{ c.original }}</div><div class="diff-add">{{ c['items']|join(', ') }}</div>
+    {% elif c.type == 'reorder_bullets' %}<div>{{ c.original }} → {{ c.order|join(', ') }}</div>{% endif %}
+    {% if c.reason %}<div class="muted small">{{ c.reason }}</div>{% endif %}
+    {% for iss in c.issues %}<span class="badge bad">{{ iss.kind.replace('_',' ') }}: {{ iss.token }}</span> {% endfor %}
+  </div>
+{% else %}<p class="muted">No changes proposed.</p>{% endfor %}
+  <button class="primary">Accept selected</button> <span class="muted">Creates a tailored version; the master stays unchanged.</span>
+</form>
+{% else %}
+<p>Download: <a href="/resumes/{{ v.resume_id }}/download.docx?version={{ v.id }}">DOCX</a> · <a href="/resumes/{{ v.resume_id }}/download.pdf?version={{ v.id }}">PDF</a> · <a href="/resumes/{{ v.resume_id }}/download.md?version={{ v.id }}">Markdown</a></p>
+{% if v.status == 'accepted' %}<form method="post" action="/tailor/{{ v.id }}/apply-to-master"><button>Apply to master</button> <span class="muted">Only if you want these edits in your master resume too.</span></form>{% endif %}
+{% endif %}
+<div class="card"><h2>Keyword coverage (informational)</h2>
+  <p>Found: {% for k in coverage.found %}<span class="badge ok">{{ k }}</span> {% else %}<span class="muted">none</span>{% endfor %}</p>
+  <p>Missing: {% for k in coverage.missing %}<span class="badge">{{ k }}</span> {% else %}<span class="muted">none</span>{% endfor %}</p>
+  <p class="muted small">JobHound never adds missing keywords for you.</p></div>
+{% endblock %}

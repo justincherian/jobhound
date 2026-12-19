@@ -147,7 +147,10 @@ def match_profile(sm: sessionmaker[Session], settings: Settings, embedder: Embed
             score = float(np.max(rvecs @ from_blob(emb.vector))) if (emb is not None and len(rvecs)) else None
             m = s.get(Match, (job.id, profile.id))
             if m is None:
-                m = Match(job_id=job.id, profile_id=profile.id, status="new", created_at=now)
+                # hidden/rejected jobs never resurface, not even under a new profile
+                closed = s.scalars(select(Match.status).where(Match.job_id == job.id,
+                                                              Match.status.in_(("hidden", "rejected")))).first()
+                m = Match(job_id=job.id, profile_id=profile.id, status=closed or "new", created_at=now)
                 s.add(m)
             m.embed_score = score
             m.passed_filters = fr.passed
