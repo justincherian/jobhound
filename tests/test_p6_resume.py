@@ -126,7 +126,13 @@ def test_upload_too_large(migrated, sm):
 
 # ------------------------------------------------------------------ upload -> parse -> review -> confirm
 def _upload(client, name, data):
-    return client.post("/resumes/upload", files={"file": (name, data)}, follow_redirects=False)
+    """Upload, then wait for the background parse task (if one started)."""
+    from tests.conftest import wait_task
+
+    r = client.post("/resumes/upload", files={"file": (name, data)}, follow_redirects=False)
+    if "task=" in r.headers.get("location", ""):
+        r.task = wait_task(client, r.headers["location"])
+    return r
 
 
 def test_pdf_upload_parse_review_confirm_round_trip(client, sm, fake_gw):
@@ -192,7 +198,7 @@ def test_scanned_pdf_goes_to_image_path(client, sm, fake_gw, monkeypatch):
 def test_parse_queued_when_gaming(client, sm, fake_gw):
     fake_gw.mode = "game"
     r = _upload(client, "alex.pdf", make_pdf())
-    assert "LLM+unavailable" in r.headers["location"] or "LLM%20unavailable" in r.headers["location"]
+    assert r.task["ok"] is False and r.task["stage"] == "waiting" and "LLM unavailable" in r.task["message"]
     with session_scope(sm) as s:
         assert s.get(Resume, 1).draft is None
         assert s.scalars(select(LlmQueue)).one().status == "queued"
@@ -276,28 +282,28 @@ def test_first_confirm_suggests_a_profile_from_the_resume(client, sm, fake_gw):
     with session_scope(sm) as s:
         draft = s.get(Resume, 1).draft
     r = client.post("/resumes/1/confirm", data=master_to_form(draft), follow_redirects=False)
-    assert r.headers["location"].startswith("/resumes/1/profile")
+    assert r.headers["location"].startswith("/resumes/1/profile?task=")
+    from tests.conftest import wait_task
+
+    assert wait_task(client, r.headers["location"])["ok"] is True
     page = client.get("/resumes/1/profile").text
     assert "Network Administrator" in page and "Sacramento, CA" in page and "Suggested from this resume" in page
-    # save + find jobs runs THIS person's search
-    import app.web.routes_resumes as rr
-
-    started = []
-
-    async def fake_search(r, pids):
-        started.extend(pids)
-
-    rr._person_search = fake_search
+    # save + find jobs runs THIS person's search, as a live task
     r = client.post("/resumes/1/profile", data={"name": "Sam: job search", "titles": "Network Engineer\nEngineer, Network Operations",
                                                 "locations": "Sacramento, CA", "remote_ok": "1",
                                                 "seniority": ["mid", "senior"], "find_jobs": "1"}, follow_redirects=False)
-    assert r.headers["location"].startswith("/jobs?person=1")
+    assert r.headers["location"].startswith("/jobs?person=1&task=")
+    t = wait_task(client, r.headers["location"])
+    assert t["ok"] is True and t["kind"] == "search" and t["result_url"] == "/jobs?person=1"
     with session_scope(sm) as s:
         p = s.scalars(select(SearchProfile)).one()
         assert p.resume_id == 1 and not p.temporary
         assert p.keywords["titles"] == ["Network Engineer", "Engineer, Network Operations"]  # commas kept
         assert p.filters["locations"] == ["Sacramento, CA"]
-    assert started == [p.id]
+    with session_scope(sm) as s:
+        from app.models import RunLog
+
+        assert [x.profile_id for x in s.scalars(select(RunLog).where(RunLog.kind == "profile"))] == [p.id]
 
 
 def test_suggestion_falls_back_to_resume_titles_without_llm(client, sm, fake_gw):
@@ -306,8 +312,12 @@ def test_suggestion_falls_back_to_resume_titles_without_llm(client, sm, fake_gw)
         draft = s.get(Resume, 1).draft
     fake_gw.mode = "game"
     r = client.post("/resumes/1/confirm", data=master_to_form(draft), follow_redirects=False)
-    assert "filled in from the job titles" in r.headers["location"].replace("+", " ").replace("%20", " ")
+    from tests.conftest import wait_task
+
+    t = wait_task(client, r.headers["location"])
+    assert t["stage"] == "waiting"
     page = client.get("/resumes/1/profile").text
+    assert "Filled in from the job titles" in page
     assert "Perception Engineer" in page and "Brake Systems Engineer" in page
 
 

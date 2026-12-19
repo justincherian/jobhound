@@ -1,0 +1,31 @@
+{% import "_ui.html" as ui %}
+{% if t is none %}
+<div class="task-card"><div class="task-icon idle">{{ ui.icon('clock') }}</div>
+  <div class="task-body"><div class="task-title">This task isn't tracked anymore</div>
+  <div class="task-sub">The service restarted. Check the page itself, or start it again.</div></div></div>
+{% elif t.running %}
+<div class="task-card running" hx-get="/tasks/{{ t.id }}/card" hx-trigger="every 1500ms" hx-swap="outerHTML" role="status" aria-live="polite">
+  <div class="spinner" aria-hidden="true"></div>
+  <div class="task-body">
+    <div class="task-title">{{ t.label }}</div>
+    <div class="task-sub">{{ t.stage_label }}{% if t.total %} · {{ t.done }} of {{ t.total }}{% endif %} · {{ t.elapsed }} s</div>
+    {% if t.percent is not none %}<div class="progress"><i style="width: {{ [t.percent, 3]|max }}%"></i></div>
+    {% else %}<div class="progress indeterminate"><i></i></div>{% endif %}
+  </div>
+</div>
+{% elif t.ok %}
+<div class="task-card done" role="status">
+  <div class="task-icon ok pop">{{ ui.icon('check') }}</div>
+  <div class="task-body"><div class="task-title">{{ t.label }}</div>
+    <div class="task-sub">Done in {{ t.elapsed }} s{% if t.message %} · {{ t.message }}{% endif %}</div></div>
+  {% if t.result_url %}<a class="btn primary" href="{{ t.result_url }}">{{ t.result_label }}</a>{% endif %}
+</div>
+{% else %}
+<div class="task-card {{ 'waiting' if t.stage == 'waiting' else 'failed' }}" role="alert">
+  <div class="task-icon {{ 'warn' if t.stage == 'waiting' else 'bad' }}">{{ ui.icon('clock' if t.stage == 'waiting' else 'pause') }}</div>
+  <div class="task-body"><div class="task-title">{{ t.label }}</div>
+    <div class="task-sub">{{ 'Waiting' if t.stage == 'waiting' else 'Failed' }}: {{ t.message }}</div></div>
+  {% if t.retry %}<form method="post" action="/tasks/{{ t.id }}/retry" class="inline"><button>Retry</button></form>{% endif %}
+  {% if t.result_url %}<a class="btn" href="{{ t.result_url }}">{{ t.result_label }}</a>{% endif %}
+</div>
+{% endif %}

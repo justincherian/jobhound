@@ -299,3 +299,31 @@ pre.source { white-space: pre-wrap; word-wrap: break-word; font: 13px/1.6 var(--
 .hero-banner .title { font-size: 16px; font-weight: 630; letter-spacing: -0.02em; }
 .hero-banner .sub { color: var(--text-2); font-size: 13.5px; margin-top: 2px; }
 .letter-editor { font: 16px/1.7 var(--font); padding: 22px 24px; border-radius: var(--radius); min-height: 60vh; }
+
+/* ---------------------------------------------------------------- live tasks */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes fadein { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes breathe { 0%, 100% { box-shadow: var(--shadow), 0 0 0 0 var(--accent-soft); } 50% { box-shadow: var(--shadow), 0 0 0 6px var(--accent-soft); } }
+.task-card { display: flex; align-items: center; gap: 16px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 16px 20px; margin: 0 0 16px; animation: fadein .25s ease-out; flex-wrap: wrap; }
+.task-card.running { animation: fadein .25s ease-out, breathe 2.4s ease-in-out infinite; }
+.task-card.done { border-left: 4px solid #34c759; } .task-card.failed { border-left: 4px solid #ff3b30; } .task-card.waiting { border-left: 4px solid #ff9f0a; }
+.task-body { flex: 1; min-width: 200px; }
+.task-title { font-weight: 620; font-size: 15px; letter-spacing: -0.015em; }
+.task-sub { color: var(--text-2); font-size: 13.5px; margin-top: 2px; }
+.task-icon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fill); color: var(--text-2); }
+.task-icon svg { width: 18px; height: 18px; }
+.task-icon.ok { background: #34c759; color: #fff; } .task-icon.warn { background: var(--orange-soft); color: var(--orange); } .task-icon.bad { background: var(--red-soft); color: var(--red); }
+.task-icon.pop { animation: pop .45s cubic-bezier(.2, .9, .3, 1.3); }
+.spinner { width: 30px; height: 30px; border-radius: 50%; flex: none; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.spinner.small { width: 13px; height: 13px; border-width: 2px; }
+.progress { position: relative; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; margin-top: 10px; }
+.progress > i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), #5e5ce6); transition: width .6s ease; }
+.progress.indeterminate > i { width: 40%; animation: slide 1.3s ease-in-out infinite; }
+.activity { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 560; color: var(--text-2); padding: 5px 11px; border-radius: 999px; white-space: nowrap; flex: none; }
+.activity:hover { background: var(--fill); text-decoration: none; color: var(--text); }
+.activity.busy { color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 700px) { .activity:not(.busy) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .spinner, .progress.indeterminate > i, .task-card.running, .task-icon.pop { animation: none; } }

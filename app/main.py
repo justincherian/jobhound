@@ -23,6 +23,9 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None,
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        import asyncio
+
+        app.state.runtime.loop = asyncio.get_running_loop()
         if start_scheduler:
             from app import scheduler
 
@@ -42,8 +45,9 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None,
     app.state.runtime = runtime or Runtime(settings=settings, sm=app.state.sessionmaker)
     app.state.templates = templates
     app.mount("/static", StaticFiles(directory=str(WEB / "static")), name="static")
-    from app.web import routes_admin, routes_jobs, routes_resumes
+    from app.web import routes_admin, routes_jobs, routes_resumes, routes_tasks
 
+    app.include_router(routes_tasks.router)
     app.include_router(routes_admin.router)
     app.include_router(routes_resumes.router)
     app.include_router(routes_jobs.router)

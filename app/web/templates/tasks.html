@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>Activity</h1><p class="subtitle">What JobHound is doing for you right now, and what it finished recently.</p></div></div>
+{% for t in tasks %}{% include "_task_card.html" %}{% else %}
+<div class="card empty"><div class="big">Nothing running</div>Cover letters, tailoring, resume parsing and searches show up here while they work.</div>
+{% endfor %}
+{% endblock %}

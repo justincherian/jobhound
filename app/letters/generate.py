@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import Settings
 from app.db import session_scope
 from app.llm import prompts
-from app.llm.queue import ItemFailed, LlmContext, call_json, processor
+from app.llm.queue import ItemFailed, LlmContext, LlmParseError, call_json, processor
 from app.llm.schemas import LETTER_JSON_SCHEMA, CoverLetterOut
 from app.llm.score import job_posting_text
 from app.models import Company, CoverLetter, Job, Resume, ResumeVersion
@@ -153,11 +153,21 @@ async def cover_letter_item(ctx: LlmContext, item) -> dict[str, Any]:
     feedback = None
     out: CoverLetterOut | None = None
     issues: list[dict[str, str]] = []
+    first: tuple[CoverLetterOut, list[dict[str, str]]] | None = None
     for attempt in range(2):  # at most one regenerate (and no parse-retry on it): <= 3 calls
-        out = await call_json(ctx, kind="cover_letter", prompt_name="cover_letter",
-                              messages=build_letter_messages(doc, posting, notes, tone, feedback),
-                              schema=LETTER_JSON_SCHEMA, model_cls=CoverLetterOut, temperature=0.5,
-                              max_tokens=max(ctx.settings.llm_max_tokens, 1500), parse_retry=attempt == 0)
+        ctx.stage("writing" if attempt == 0 else "rewriting")
+        try:
+            out = await call_json(ctx, kind="cover_letter", prompt_name="cover_letter",
+                                  messages=build_letter_messages(doc, posting, notes, tone, feedback),
+                                  schema=LETTER_JSON_SCHEMA, model_cls=CoverLetterOut, temperature=0.5,
+                                  max_tokens=max(ctx.settings.llm_max_tokens, 1500), parse_retry=attempt == 0)
+        except LlmParseError:
+            if first is None:
+                raise
+            out, issues = first  # the rewrite came back unusable: keep the first draft with its issues
+            issues = issues + [{"kind": "rewrite_failed", "token": "kept the first draft"}]
+            break
+        ctx.stage("checking")
         text = letter_text(out)
         ev = [e for para in out.paragraphs for e in para.evidence_bullet_ids]
         issues = check_letter(text, resume_doc=doc, posting=posting, notes=notes, settings=ctx.settings,
@@ -169,6 +179,7 @@ async def cover_letter_item(ctx: LlmContext, item) -> dict[str, Any]:
             issues.append({"kind": "length", "token": f"{wc} words"})
         if not issues:
             break
+        first = (out, issues)
         feedback = "; ".join(f"{i['kind']}: {i['token']}" for i in issues[:8])
     with session_scope(ctx.sm) as s:
         cl = CoverLetter(job_id=p["job_id"], resume_version_id=vid, text=letter_text(out), created_at=utcnow(),

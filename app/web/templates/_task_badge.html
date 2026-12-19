@@ -1,0 +1,3 @@
+<a class="activity{{ ' busy' if n }}" href="/tasks" hx-get="/tasks/badge" hx-trigger="every 4s" hx-swap="outerHTML" title="Activity">
+  {% if n %}<span class="spinner small" aria-hidden="true"></span>{{ n }} running{% else %}<span class="dot ok"></span>Idle{% endif %}
+</a>

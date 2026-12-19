@@ -45,10 +45,21 @@ class LlmContext:
     clock: Any
     origin: str = "auto"
     max_calls: int = 60
+    progress: Any = None  # optional callback(stage: str) for the live task cards
     calls: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
 
+
+def _ctx_stage(self: "LlmContext", stage: str) -> None:
+    if self.progress:
+        try:
+            self.progress(stage)
+        except Exception:  # a UI callback must never break LLM work
+            pass
+
+
+LlmContext.stage = _ctx_stage  # type: ignore[attr-defined]
 
 Processor = Callable[[LlmContext, LlmQueue], Awaitable[dict[str, Any] | None]]
 PROCESSORS: dict[str, Processor] = {}
@@ -162,7 +173,7 @@ def queued_count(sm: sessionmaker[Session]) -> int:
 
 
 async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway, clock, *, origin: str,
-                item_ids: list[int] | None = None, max_calls: int | None = None) -> DrainResult:
+                item_ids: list[int] | None = None, max_calls: int | None = None, progress=None) -> DrainResult:
     """origin='auto': the daily window, all queued items, at most LLM_MAX_CALLS_PER_WINDOW calls.
     origin='user': a click; item_ids are the items the user asked for."""
     load_processors()
@@ -179,13 +190,17 @@ async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway,
         ids = list(s.scalars(q))
     if not ids:
         return DrainResult("nothing_queued", remaining=queued_count(sm))
+    if progress:
+        progress("checking_gpu")
     health = await gateway.health()
     dec = policy.decide(settings, sm, health, origin=origin, now_utc=now)
     if not dec.allowed:
         return DrainResult(dec.reason, dec.message, remaining=queued_count(sm))
     if dec.will_wake:
         policy.record_wake(sm, origin, now)
-    ctx = LlmContext(settings, sm, gateway, clock, origin=origin, max_calls=max_calls)
+    if progress:
+        progress("waking_gpu" if dec.will_wake else "running")
+    ctx = LlmContext(settings, sm, gateway, clock, origin=origin, max_calls=max_calls, progress=progress)
     out = DrainResult("ok", dec.message, woke=dec.will_wake)
     for item_id in ids:
         if ctx.calls >= max_calls:

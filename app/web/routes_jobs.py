@@ -161,39 +161,39 @@ def set_status(request: Request, jid: int, status: str = Form(...)):
     return _go(f"/jobs/{jid}", f"Marked {status}")
 
 
+def _job_label(s, jid: int) -> str:
+    job = s.get(Job, jid)
+    return (job.title[:60] if job else f"job {jid}")
+
+
 @router.post("/jobs/{jid}/score")
-async def score(request: Request, jid: int):
-    from app.services import score_now
+def score(request: Request, jid: int):
+    from app.resume.suggest import person_profile_ids
+    from app.web.common import current_person
 
-    r = rt(request)
-    gw = r.gateway()
-    try:
-        res = await score_now(r.settings, r.sm, gw, r.clock, job_ids=[jid])
-    finally:
-        await gw.aclose()
-    return _go(f"/jobs/{jid}", res["message"] or f"Scored ({res['processed']})")
-
-
-async def _queue_and_drain(request: Request, kind: str, payload: dict) -> dict:
     r = rt(request)
     with session_scope(r.sm) as s:
-        item = enqueue(s, kind, payload, origin="user")
-        ids = [item.id] if item else [i.id for i in s.scalars(select(LlmQueue).where(
-            LlmQueue.kind == kind, LlmQueue.status == "queued")) if i.payload == payload]
-    res = await r.drain_user(ids)
-    res["item_ids"] = ids
-    return res
+        person, _ = current_person(request, s)
+        allowed = person_profile_ids(s, person.id) if person else None
+        pids = [m.profile_id for m in s.scalars(select(Match).where(Match.job_id == jid, Match.passed_filters.is_(True)))
+                if allowed is None or m.profile_id in allowed]
+        if not pids:
+            pids = [p.id for p in s.scalars(select(SearchProfile).where(SearchProfile.enabled.is_(True)))
+                    if allowed is None or p.id in allowed][:3]
+        label = f"Scoring · {_job_label(s, jid)}"
+    t = r.start_score_task(jid, pids, label, f"/jobs/{jid}")
+    return _go(f"/jobs/{jid}?task={t.id}")
 
 
 @router.post("/jobs/{jid}/tailor")
-async def start_tailor(request: Request, jid: int, resume_id: int = Form(...)):
-    res = await _queue_and_drain(request, "tailor", {"resume_id": resume_id, "job_id": jid})
-    with session_scope(rt(request).sm) as s:
-        v = s.scalars(select(ResumeVersion).where(ResumeVersion.job_id == jid, ResumeVersion.resume_id == resume_id,
-                                                  ResumeVersion.status == "draft").order_by(ResumeVersion.id.desc())).first()
-    if v is None or res["status"] != "ok":
-        return _go(f"/jobs/{jid}", res["message"] or "Tailoring failed")
-    return _go(f"/tailor/{v.id}")
+def start_tailor(request: Request, jid: int, resume_id: int = Form(...)):
+    r = rt(request)
+    with session_scope(r.sm) as s:
+        label = f"Tailoring resume · {_job_label(s, jid)}"
+    t = r.start_llm_task(kind="tailor", payload={"resume_id": resume_id, "job_id": jid}, label=label,
+                         stage="tailoring",
+                         result=lambda res: (f"/tailor/{res.get('version_id')}", "Review the edits"))
+    return _go(f"/jobs/{jid}?task={t.id}")
 
 
 @router.get("/tailor/{vid}")
@@ -241,17 +241,17 @@ def tailor_apply(request: Request, vid: int):
 
 
 @router.post("/jobs/{jid}/cover-letter")
-async def start_letter(request: Request, jid: int, resume_id: int = Form(...), resume_version_id: str = Form(""),
-                       notes: str = Form(""), tone: str = Form("direct")):
+def start_letter(request: Request, jid: int, resume_id: int = Form(...), resume_version_id: str = Form(""),
+                 notes: str = Form(""), tone: str = Form("direct")):
+    r = rt(request)
     payload = {"job_id": jid, "resume_id": resume_id,
                "resume_version_id": int(resume_version_id) if resume_version_id else None,
                "notes": notes.strip(), "tone": tone if tone in TONES else "direct"}
-    res = await _queue_and_drain(request, "cover_letter", payload)
-    with session_scope(rt(request).sm) as s:
-        cl = s.scalars(select(CoverLetter).where(CoverLetter.job_id == jid).order_by(CoverLetter.id.desc())).first()
-    if cl is None or res["status"] != "ok":
-        return _go(f"/jobs/{jid}", res["message"] or "Cover letter failed")
-    return _go(f"/letters/{cl.id}")
+    with session_scope(r.sm) as s:
+        label = f"Cover letter · {_job_label(s, jid)}"
+    t = r.start_llm_task(kind="cover_letter", payload=payload, label=label, stage="writing",
+                         result=lambda res: (f"/letters/{res.get('cover_letter_id')}", "Open the letter"))
+    return _go(f"/jobs/{jid}?task={t.id}")
 
 
 @router.get("/letters/{lid}")

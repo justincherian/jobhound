@@ -42,25 +42,25 @@ async def upload(request: Request, file: UploadFile = File(...)):
         info = service.save_upload(r.settings, r.sm, file.filename or "resume", data)
     except extract.UploadRejected as e:
         return _go("/resumes", f"Upload rejected: {e}")
-    msg = None
-    if info["queue_item_id"]:
-        res = await r.drain_user([info["queue_item_id"]])
-        msg = res["message"] if res["status"] != "ok" else None
-    return _go(f"/resumes/{info['resume_id']}/review", msg)
+    rid = info["resume_id"]
+    t = _parse_task(r, rid, file.filename or "resume")
+    return _go(f"/resumes/{rid}/review?task={t.id}")
+
+
+def _parse_task(r, rid: int, label: str):
+    return r.start_llm_task(kind="parse_resume", payload={"resume_id": rid}, label=f"Reading resume · {label}",
+                            stage="parsing", refresh=True,
+                            result=lambda res: (f"/resumes/{rid}/review", "Review the parse"))
 
 
 @router.post("/resumes/{rid}/parse")
-async def parse_again(request: Request, rid: int):
+def parse_again(request: Request, rid: int):
     r = rt(request)
     with session_scope(r.sm) as s:
-        item = enqueue(s, "parse_resume", {"resume_id": rid}, origin="user")
-        from app.models import LlmQueue
-
-        ids = [item.id] if item else [i.id for i in s.scalars(select(LlmQueue).where(
-            LlmQueue.kind == "parse_resume", LlmQueue.status == "queued"))
-            if i.payload.get("resume_id") == rid]
-    res = await r.drain_user(ids)
-    return _go(f"/resumes/{rid}/review", res["message"] if res["status"] != "ok" else None)
+        res = s.get(Resume, rid)
+        label = res.label if res else "resume"
+    t = _parse_task(r, rid, label)
+    return _go(f"/resumes/{rid}/review?task={t.id}")
 
 
 @router.get("/resumes/{rid}/review")
@@ -87,12 +87,11 @@ async def confirm(request: Request, rid: int):
         has_profile = bool(person_profiles(s, rid))
     if has_profile:
         if form.get("find_jobs"):
-            return await find_jobs(request, rid)
+            return find_jobs(request, rid)
         return _go(f"/resumes/{rid}", "Confirmed: this is now the master resume")
-    # first confirm for this person: suggest a search profile from their own resume
-    res = await _suggest(r, rid)
-    return _go(f"/resumes/{rid}/profile", "Confirmed. Now check the job search suggested from this resume"
-               + ("" if res["status"] == "ok" else f" ({res['message'] or 'LLM unavailable'}; filled in from the job titles)"))
+    # first confirm for this person: suggest a search profile from their own resume (live task card)
+    t = _suggest_task(r, rid)
+    return _go(f"/resumes/{rid}/profile?task={t.id}", "Confirmed. Suggesting a job search from this resume…")
 
 
 @router.get("/resumes/{rid}")
@@ -149,21 +148,19 @@ def download(request: Request, rid: int, fmt: str, version: int | None = None):
     return FileResponse(path, media_type=MEDIA[fmt], filename=path.name, headers={"X-Render": how})
 
 
-async def _suggest(r, rid: int) -> dict:
+def _suggest_task(r, rid: int):
     with session_scope(r.sm) as s:
-        item = enqueue(s, "suggest_profile", {"resume_id": rid}, origin="user")
-        from app.models import LlmQueue
-
-        ids = [item.id] if item else [i.id for i in s.scalars(select(LlmQueue).where(
-            LlmQueue.kind == "suggest_profile", LlmQueue.status == "queued")) if i.payload.get("resume_id") == rid]
-    return await r.drain_user(ids)
+        res = s.get(Resume, rid)
+        label = res.label if res else "resume"
+    return r.start_llm_task(kind="suggest_profile", payload={"resume_id": rid},
+                            label=f"Suggesting a job search · {label}", stage="suggesting", refresh=True,
+                            result=lambda res: (f"/resumes/{rid}/profile", "See the suggestion"))
 
 
 @router.post("/resumes/{rid}/suggest")
-async def suggest(request: Request, rid: int):
-    res = await _suggest(rt(request), rid)
-    return _go(f"/resumes/{rid}/profile", "Suggested from the resume" if res["status"] == "ok"
-               else f"{res['message'] or 'LLM unavailable'}: filled in from the job titles instead")
+def suggest(request: Request, rid: int):
+    t = _suggest_task(rt(request), rid)
+    return _go(f"/resumes/{rid}/profile?task={t.id}")
 
 
 @router.get("/resumes/{rid}/profile")
@@ -239,7 +236,7 @@ async def person_profile_save(request: Request, rid: int):
 
     match_profile(r.sm, r.settings, r.embedder(), pid, now=r.clock.now())  # sort stored jobs into it now
     if f.get("find_jobs"):
-        return await find_jobs(request, rid)
+        return find_jobs(request, rid)
     return _go(f"/jobs?person={rid}", "Saved. Jobs already collected that fit this search are shown")
 
 
@@ -254,36 +251,16 @@ def rename(request: Request, rid: int, label: str = Form(...)):
 
 
 @router.post("/resumes/{rid}/find-jobs")
-async def find_jobs(request: Request, rid: int):
+def find_jobs(request: Request, rid: int):
     """Run this person's own search profile(s) now (budgets and cache apply), then score their matches."""
     from app.resume.suggest import person_profiles
 
     r = rt(request)
     with session_scope(r.sm) as s:
         pids = [p.id for p in person_profiles(s, rid) if p.enabled]
+        res = s.get(Resume, rid)
+        label = f"Finding jobs · {res.label if res else 'resume'}"
     if not pids:
         return _go(f"/resumes/{rid}/profile", "Set up this person's job search first")
-    r.spawn(_person_search(r, pids))
-    return _go(f"/jobs?person={rid}", "Search started: results appear as sources finish (budgets and cache apply)")
-
-
-async def _person_search(r, pids: list[int]) -> None:
-    from app.services import run_profile, score_now
-    from app.models import LlmQueue
-
-    for pid in pids:
-        f = r.fetcher()
-        try:
-            await run_profile(r.settings, r.sm, f, r.embedder(), pid, trigger="manual")
-        finally:
-            await f.aclose()
-        with session_scope(r.sm) as s:
-            jobs = [i.payload["job_id"] for i in s.scalars(select(LlmQueue).where(LlmQueue.status == "queued",
-                                                                                  LlmQueue.kind == "score"))
-                    if i.payload.get("profile_id") == pid]
-        if jobs:
-            gw = r.gateway()
-            try:
-                await score_now(r.settings, r.sm, gw, r.clock, job_ids=jobs, profile_id=pid)
-            finally:
-                await gw.aclose()
+    t = r.start_search_task(pids, label, f"/jobs?person={rid}")
+    return _go(f"/jobs?person={rid}&task={t.id}")

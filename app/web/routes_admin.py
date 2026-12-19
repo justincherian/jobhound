@@ -144,19 +144,12 @@ def profile_toggle(request: Request, pid: int):
 @router.post("/profiles/{pid}/run")
 async def profile_run(request: Request, pid: int):
     """'Run now' still obeys cache TTLs and budgets (it goes through the Fetcher)."""
-    from app.services import run_profile
-
     r = rt(request)
-
-    async def go():
-        f = r.fetcher()
-        try:
-            await run_profile(r.settings, r.sm, f, r.embedder(), pid, trigger="manual")
-        finally:
-            await f.aclose()
-
-    r.spawn(go())
-    return _go(f"/jobs?profile={pid}", "Run started (cache and budgets apply)")
+    with session_scope(r.sm) as s:
+        p = s.get(SearchProfile, pid)
+        label = f"Running search · {p.name if p else pid}"
+    t = r.start_search_task([pid], label, f"/jobs?profile={pid}")
+    return _go(f"/jobs?profile={pid}&task={t.id}")
 
 
 # ------------------------------------------------------------------ companies / watchlist

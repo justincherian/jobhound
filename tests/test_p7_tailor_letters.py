@@ -21,6 +21,7 @@ from app.resume.guardrail import Guardrail
 from app.resume.schema import normalize_master
 from app.sources.base import RawJob
 from app.web.runtime import Runtime
+from tests.conftest import wait_task
 from tests.fakes import SAMPLE_MASTER, FakeGateway, default_score
 
 MASTER = normalize_master(SAMPLE_MASTER)
@@ -175,8 +176,10 @@ def test_tailor_flow_accept_only_valid_changes(client, sm, seeded, script, fake_
     jid, rid = seeded["job_id"], seeded["resume_id"]
     script.queue["tailor_resume"] = [json.dumps({"changes": [GOOD, FAKE_METRIC, REORDER, NEW_SKILL]})]
     r = client.post(f"/jobs/{jid}/tailor", data={"resume_id": rid}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith("/tailor/")
-    vid = int(r.headers["location"].split("/")[-1])
+    assert r.status_code == 303 and r.headers["location"].startswith(f"/jobs/{jid}?task=")
+    t = wait_task(client, r.headers["location"])
+    assert t["ok"] and t["result_url"].startswith("/tailor/")
+    vid = int(t["result_url"].split("/")[-1])
     page = client.get(f"/tailor/{vid}")
     assert page.status_code == 200 and "number: 35%" in page.text and "Keyword coverage" in page.text
     # a crafted POST selecting the blocked change is refused server-side
@@ -219,7 +222,8 @@ def test_banned_phrase_triggers_one_regenerate(client, sm, seeded, script, fake_
     script.queue["cover_letter"] = [letter_json(extra="I am passionate about robots."), letter_json()]
     r = client.post(f"/jobs/{seeded['job_id']}/cover-letter",
                     data={"resume_id": seeded["resume_id"], "tone": "direct", "notes": ""}, follow_redirects=False)
-    assert r.headers["location"].startswith("/letters/")
+    t = wait_task(client, r.headers["location"])
+    assert t["ok"] and t["result_url"].startswith("/letters/")
     assert fake_gw.chat_calls == 2  # first draft rejected, regenerated once
     assert "previous draft was rejected" in fake_gw.payloads[1]["messages"][1]["content"]
     with session_scope(sm) as s:
@@ -234,7 +238,9 @@ def test_banned_phrase_triggers_one_regenerate(client, sm, seeded, script, fake_
 
 def test_banned_phrase_twice_blocks_export_until_user_edits(client, sm, seeded, script, fake_gw):
     script.queue["cover_letter"] = [letter_json(extra="This is a perfect fit.")]
-    client.post(f"/jobs/{seeded['job_id']}/cover-letter", data={"resume_id": seeded["resume_id"]})
+    r = client.post(f"/jobs/{seeded['job_id']}/cover-letter", data={"resume_id": seeded["resume_id"]},
+                    follow_redirects=False)
+    wait_task(client, r.headers["location"])
     assert fake_gw.chat_calls == 2  # never more than one regenerate
     with session_scope(sm) as s:
         cl = s.scalars(select(CoverLetter)).one()
@@ -279,7 +285,9 @@ def test_letter_may_name_company_and_use_notes(migrated):
 
 def test_short_letter_regenerated_once(client, sm, seeded, script, fake_gw):
     script.queue["cover_letter"] = [letter_json(paras=[LETTER_PARAS[0][:200]] * 3), letter_json()]
-    client.post(f"/jobs/{seeded['job_id']}/cover-letter", data={"resume_id": seeded["resume_id"]})
+    r = client.post(f"/jobs/{seeded['job_id']}/cover-letter", data={"resume_id": seeded["resume_id"]},
+                    follow_redirects=False)
+    wait_task(client, r.headers["location"])
     assert fake_gw.chat_calls == 2
     with session_scope(sm) as s:
         assert s.scalars(select(CoverLetter)).one().meta["issues"] == []

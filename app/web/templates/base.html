@@ -28,11 +28,13 @@
         {{ nav('/schedules', 'Schedules & Sources') }}
         {{ nav('/settings', 'Settings') }}
       </nav>
+      <span hx-get="/tasks/badge" hx-trigger="load" hx-swap="outerHTML"></span>
       <a class="bell" href="/notifications" title="Notifications">{{ ui.icon('bell') }}{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
     </div>
   </header>
   <main>
     {% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+    {% if request.query_params.get('task') %}<div hx-get="/tasks/{{ request.query_params.get('task') }}/card" hx-trigger="load" hx-swap="outerHTML"><div class="task-card running"><div class="spinner"></div><div class="task-body"><div class="task-title">Starting…</div><div class="progress indeterminate"><i></i></div></div></div></div>{% endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

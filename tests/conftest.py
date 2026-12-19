@@ -138,3 +138,18 @@ def fixture_json(rel: str):
     import json
 
     return json.loads((FIXTURES / rel).read_text())
+
+
+def wait_task(client, location: str, timeout: float = 15.0) -> dict:
+    """Follow a redirect that carries ?task=<id> and wait until the background task finishes."""
+    import time
+    from urllib.parse import parse_qs, urlsplit
+
+    tid = parse_qs(urlsplit(location).query)["task"][0]
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        d = client.get(f"/tasks/{tid}.json").json()
+        if not d.get("running", False):
+            return d
+        time.sleep(0.05)
+    raise AssertionError(f"task {tid} still running after {timeout}s")

@@ -32,8 +32,9 @@ def _sources_for(s: Session) -> list[Source]:
 
 
 async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fetcher, embedder: Embedder,
-                      profile_id: int, *, trigger: str = "manual", source_types: tuple[str, ...] | None = None
-                      ) -> dict[str, Any]:
+                      profile_id: int, *, trigger: str = "manual", source_types: tuple[str, ...] | None = None,
+                      progress=None) -> dict[str, Any]:
+    """progress(stage, done, total): optional callback for the live task card."""
     """Scrape every enabled source with this profile's pre-filter, then embed + filter + queue
     scoring for all enabled profiles. Obeys cache TTLs and budgets (it goes through the Fetcher)."""
     t0 = time.monotonic()
@@ -57,7 +58,9 @@ async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fe
         s.flush()
         run_id = run.id
     results, new_ids, blocked = [], [], []
-    for sid, stype in sources:
+    if progress:
+        progress("scraping", 0, len(sources))
+    for n_done, (sid, stype) in enumerate(sources, start=1):
         if stype == "indeed":
             r = await _run_indeed(sm, fetcher, sid, prefilter, indeed_q, trigger, profile_id)
         else:
@@ -66,7 +69,11 @@ async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fe
                                               "error_class")})
         new_ids += r.get("new_job_ids") or []
         blocked += r.get("blocked_domains") or []
+        if progress:
+            progress("scraping", n_done, len(sources))
     match_stats = {}
+    if progress:
+        progress("matching", len(sources), len(sources))
     with session_scope(sm) as s:
         profile_ids = [p.id for p in s.scalars(select(SearchProfile).where(SearchProfile.enabled.is_(True)))]
     if profile_id not in profile_ids:
