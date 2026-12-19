@@ -409,3 +409,21 @@ def test_guard_catches_from_import_forms():
                      "importlib.import_module('httpx')")
     names = set(_imports(tree))
     assert {"urllib.request", "http.client", "httpx"} <= names
+
+
+def test_full_page_with_recaptcha_form_is_not_a_block():
+    from app.fetch.blocks import has_captcha_markers
+
+    text = " ".join(f"Open role number {i} in robotics hardware, perception and controls." for i in range(80))
+    page = (f"<html><body><main>{text}</main><form><div class='g-recaptcha' data-sitekey='x'></div>"
+            f"<p>This site is protected by reCAPTCHA.</p></form></body></html>").encode()
+    assert not has_captcha_markers(page, "text/html")
+
+
+@pytest.mark.parametrize("page", [b"<html><title>Captcha</title><p>Please solve the captcha to continue.</p></html>",
+                                  b"<html><body>" + b"x " * 3000 + b"<p>Verify you are human</p></body></html>",
+                                  b"<div id='px-captcha'></div>" + b"<p>lots of text</p>" * 500])
+def test_challenge_pages_still_blocks(page):
+    from app.fetch.blocks import has_captcha_markers
+
+    assert has_captcha_markers(page, "text/html")
