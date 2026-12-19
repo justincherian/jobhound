@@ -35,12 +35,12 @@ die() { printf '[install] ERROR: %s\n' "$*" >&2; exit 1; }
 
 # --- system packages (installed in D3; checked here, never installed silently) ---
 missing=()
-for bin in python3 soffice pdftoppm; do
+for bin in python3 curl soffice pdftoppm; do
   command -v "$bin" >/dev/null 2>&1 || missing+=("$bin")
 done
 [ -f /usr/share/dict/words ] || missing+=("wamerican (/usr/share/dict/words)")
 if [ "${#missing[@]}" -gt 0 ]; then
-  die "missing: ${missing[*]} -> apt-get install --no-install-recommends python3 python3-venv git ca-certificates libreoffice-writer-nogui poppler-utils fonts-liberation fonts-dejavu-core wamerican"
+  die "missing: ${missing[*]} -> apt-get install --no-install-recommends python3 python3-venv git ca-certificates curl libreoffice-writer-nogui poppler-utils fonts-liberation fonts-dejavu-core wamerican"
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || die "python3 >= 3.11 required"
 

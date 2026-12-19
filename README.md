@@ -103,7 +103,7 @@ Every command takes `--summary-json`, which prints only counts, status codes, do
 
 The full runbook is SPEC.md §15. Every cluster step needs Justin's go-ahead first. In short:
 1. D1/D2: create CT 110 and its firewall.
-2. D3: in the CT, `apt-get install --no-install-recommends python3 python3-venv git ca-certificates libreoffice-writer-nogui poppler-utils fonts-liberation fonts-dejavu-core wamerican`. From CT 102, push `git archive` of the tested commit and unpack it to `/opt/jobhound`, with the hash in `/opt/jobhound/VERSION`.
+2. D3: in the CT, `apt-get install --no-install-recommends python3 python3-venv git ca-certificates curl libreoffice-writer-nogui poppler-utils fonts-liberation fonts-dejavu-core wamerican`. From CT 102, push `git archive` of the tested commit and unpack it to `/opt/jobhound`, with the hash in `/opt/jobhound/VERSION`.
 3. `bash /opt/jobhound/deploy/install.sh` installs the pinned uv, syncs `.venv` from `uv.lock`, creates `/etc/jobhound/jobhound.env` if missing, and installs and starts `jobhound.service` and the CLI wrapper.
 4. Justin fills in the env file (the key via `read -rs`). Then `systemctl restart jobhound`, `jobhound check --summary-json`, and `jobhound import-seed /opt/jobhound/deploy/seed.yaml && jobhound detect-ats`.
 
