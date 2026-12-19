@@ -74,7 +74,7 @@ Where SPEC.md was ambiguous, the simpler option was picked and written down here
 - SPEC.md is amended on `claude-build` (§1 deploy target, §2 scheduler, §12 P8, §14, §15 single container, §16 rewritten as "Metrics and seed data"). CLAUDE.md and README are amended to match. `main` is untouched.
 - **Removed:** the `COMPARE_ACTIVE_DAYS` setting (code, env example, check output) and the planned `import-jobs`/`export-jobs` common format.
 - **Kept, because they're useful on their own:** `import-seed`/`export-seed` (the §16 YAML format, lossless) and `jobhound stats --since … --summary-json` with the §16 field list minus `active_days`.
-- `SPEC-hermes.md` stays in the repo, marked unused in README; deleting it is Justin's call. The remote `hermes-build` branch (at 3efa0f3) is left alone.
+- `SPEC-hermes.md`: removed from `claude-build` on Justin's go-ahead (2026-12-19); still on `main` and in history. The remote `hermes-build` branch (at 3efa0f3) is left alone.
 
 ## P5 guardrail review (fresh subagent, §12) and fixes
 A fresh `general-purpose` subagent reviewed commit 2ca6dcb against §0, §1, §4, §6, §7 and §8: read-only and offline (it ran the 160 tests, fetched nothing). It found 3 HIGH, 5 MEDIUM and 7 LOW issues. Each was checked against the code and all were fixed; each has a regression test in `tests/test_p5_review_fixes.py`.

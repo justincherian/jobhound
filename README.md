@@ -5,7 +5,6 @@ Local job scraper, matcher and application assistant for the SRT3 homelab. One b
 It scrapes public job listings politely, dedupes them, filters and ranks them against your resume (local CPU embeddings, then the LLM on Ryzenous through the wake gateway), and helps you tailor your resume and write cover letters, **without ever inventing facts**.
 
 - Spec (source of truth): [SPEC.md](SPEC.md). Decisions and review findings: [DECISIONS.md](DECISIONS.md). Phase log: [PROGRESS.md](PROGRESS.md). Rules for Claude Code: [CLAUDE.md](CLAUDE.md).
-- [SPEC-hermes.md](SPEC-hermes.md) is the spec for the dropped Hermes build; not used.
 
 ## Quick start (development, no network needed for tests)
 
