@@ -362,7 +362,8 @@ def test_config_can_lower_limits(tmp_path):
 
 # ------------------------------------------------------------------ architecture guard
 FORBIDDEN = {"httpx", "aiohttp", "requests", "urllib.request", "urllib3", "http.client", "playwright"}
-ALLOWED_DIRS = {"fetch", "llm"}  # llm: the gateway client (not scraping), reviewed in P5
+ALLOWED_DIRS = {"fetch"}
+ALLOWED_FILES = {"llm/gateway.py"}  # the LLM gateway client (CT 104 only), not a scraper
 
 
 def test_only_fetch_imports_http_clients():
@@ -370,7 +371,7 @@ def test_only_fetch_imports_http_clients():
     offenders = []
     for py in app_dir.rglob("*.py"):
         rel = py.relative_to(app_dir)
-        if rel.parts[0] in ALLOWED_DIRS:
+        if rel.parts[0] in ALLOWED_DIRS or rel.as_posix() in ALLOWED_FILES:
             continue
         tree = ast.parse(py.read_text())
         for node in ast.walk(tree):

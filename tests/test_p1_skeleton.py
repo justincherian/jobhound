@@ -86,6 +86,7 @@ def test_secret_not_in_repr(tmp_path):
 def test_cli_migrate_and_check_summary_json(settings, monkeypatch, capsys):
     from app import cli, config
 
+    monkeypatch.setenv("JOBHOUND_CHECK_SKIP_EMBED", "1")
     monkeypatch.setattr(config, "get_settings", lambda: settings)
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
     assert cli.main(["migrate", "--summary-json"]) == 0

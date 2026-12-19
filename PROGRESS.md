@@ -46,3 +46,19 @@ One entry per phase (SPEC §12). Newest last.
 - Fixtures: synthetic Indeed search pages (cards; mosaic-only), viewjob, a captcha page, a watchlist careers page and job pages.
 - Acceptance: the captcha fixture opens the breaker (2 runs → paused, never retried, 3rd run refused); the per-run page cap holds (asked for 10, fetched 3).
 - `uv run pytest`: 118 passed.
+
+## P5 LLM + embeddings (2026-12-19)
+- `app/llm/`: `gateway.py` (health, models, chat; no tools), `policy.py` (quiet hours, game mode, wake budget), `queue.py` (drain, call_json with retry-once, llm_call log, processor registry), `schemas.py`, `prompts.py` + `prompts/score_job.md`, `score.py`, `health_check.py`.
+- `app/embed/`: interface, `FakeEmbedder`, fastembed `LocalEmbedder`, `check`.
+- `app/pipeline/`: `filters.py` (hard filters), `matching.py` (embed, filter, match rows, top-K + threshold → queue, rank), `injection.py`.
+- `app/services.py` (`run_profile`, `score_now`); CLI `run-profile`, `score-now`.
+- `tests/fakes.py`: fake gateway (health/models/chat, 503, quiet, asleep + slow wake).
+- Acceptance, against the fake gateway:
+  - 10 jobs scored
+  - game mode: queued, nothing sent
+  - 503 mid-batch: one call, no retry loop, all still queued
+  - quiet hours: nothing at all sent
+  - asleep with the auto-wake budget spent: queued silently; a click still wakes
+  - a 20 s slow wake succeeds (timeout ≥ 300)
+  - the injection fixture is flagged `suspicious_text`, still scored, score clamped
+- `uv run pytest`: 160 passed.
