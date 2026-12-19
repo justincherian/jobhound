@@ -31,7 +31,6 @@ class AshbyAdapter(SourceAdapter):
         slug = params["slug"]
         res = await self.fetcher.get(API.format(slug=slug), kind=self.kind)
         self.stats.pages += 1
-        out: list[RawJob] = []
         for j in res.json().get("jobs", []) or []:
             self.stats.listed += 1
             if j.get("isListed") is False:
@@ -44,7 +43,7 @@ class AshbyAdapter(SourceAdapter):
                 continue
             smin, smax, cur = _salary(j.get("compensation"))
             hint = j.get("workplaceType") or ("Remote" if j.get("isRemote") else None)
-            out.append(
+            self.collected.append(
                 RawJob(
                     source_type=self.type,
                     external_id=str(j.get("id")),
@@ -63,4 +62,4 @@ class AshbyAdapter(SourceAdapter):
                          "secondaryLocations": [s.get("location") for s in j.get("secondaryLocations") or []]},
                 )
             )
-        return out
+        return self.collected

@@ -21,7 +21,6 @@ class LeverAdapter(SourceAdapter):
 
     async def discover(self, params: dict[str, Any], prefilter: PreFilter = keep_all) -> list[RawJob]:
         slug = params["slug"]
-        out: list[RawJob] = []
         for page in range(MAX_PAGES):
             res = await self.fetcher.get(API.format(slug=slug, skip=page * PAGE, limit=PAGE), kind=self.kind)
             self.stats.pages += 1
@@ -42,7 +41,7 @@ class LeverAdapter(SourceAdapter):
                 smin, smax = sal.get("min"), sal.get("max")
                 if sal and (sal.get("interval") or "").lower().startswith("per-hour") and smin and smax:
                     smin, smax = smin * 2080, smax * 2080
-                out.append(
+                self.collected.append(
                     RawJob(
                         source_type=self.type,
                         external_id=str(p.get("id")),
@@ -63,4 +62,4 @@ class LeverAdapter(SourceAdapter):
                 )
             if len(items) < PAGE:
                 break
-        return out
+        return self.collected

@@ -43,7 +43,6 @@ class WorkdayAdapter(SourceAdapter):
             listings.extend(items)
             if not items or len(items) < PAGE or (page + 1) * PAGE >= total:
                 break
-        out: list[RawJob] = []
         for it in listings:
             self.stats.listed += 1
             title = (it.get("title") or "").strip()
@@ -60,7 +59,7 @@ class WorkdayAdapter(SourceAdapter):
             self.stats.detail_fetches += 1
             info = (det.json() or {}).get("jobPostingInfo") or {}
             org = ((det.json() or {}).get("hiringOrganization") or {}).get("name")
-            out.append(
+            self.collected.append(
                 RawJob(
                     source_type=self.type,
                     external_id=str(info.get("jobReqId") or info.get("id") or path),
@@ -75,4 +74,4 @@ class WorkdayAdapter(SourceAdapter):
                          "postedOn": info.get("postedOn") or it.get("postedOn")},
                 )
             )
-        return out
+        return self.collected

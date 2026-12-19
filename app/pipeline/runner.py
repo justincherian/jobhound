@@ -54,11 +54,15 @@ async def run_source(sm: sessionmaker[Session], fetcher: Fetcher, source_id: int
         status, error_class = "error", f"FetchError:{e.status}"
     except (ValueError, KeyError, TypeError) as e:  # unexpected shape
         status, error_class = "parse_error", type(e).__name__
+    if status != "ok":
+        raws = adapter.collected  # partial results survive a mid-run stop
+    complete = status == "ok" and not adapter.stats.errors.get("budget_exhausted")
     summary["discover"] = asdict(adapter.stats)
+    summary["complete"] = complete
     with session_scope(sm) as s:
         src = s.get(Source, source_id)
         if raws or status == "ok":
-            st = ingest(s, src, raws, now=fetcher.clock.now())
+            st = ingest(s, src, raws, now=fetcher.clock.now(), complete=complete)
             summary.update(fetched=st.fetched, new=st.new, merged=st.merged, deactivated=st.deactivated,
                            new_job_ids=st.new_job_ids)
         if status == "ok":

@@ -6,6 +6,8 @@ from app.sources.ashby import AshbyAdapter
 from app.sources.base import RawJob, SourceAdapter  # noqa: F401
 from app.sources.greenhouse import GreenhouseAdapter
 from app.sources.lever import LeverAdapter
+from app.sources.indeed import IndeedAdapter
+from app.sources.watchlist import WatchlistAdapter
 from app.sources.workday import WorkdayAdapter
 
 ADAPTERS: dict[str, type[SourceAdapter]] = {
@@ -13,6 +15,8 @@ ADAPTERS: dict[str, type[SourceAdapter]] = {
     "lever": LeverAdapter,
     "ashby": AshbyAdapter,
     "workday": WorkdayAdapter,
+    "indeed": IndeedAdapter,
+    "watchlist_html": WatchlistAdapter,
 }
 
 

@@ -38,3 +38,11 @@ One entry per phase (SPEC §12). Newest last.
 - Fixtures: hand-written synthetic responses for all four ATSes, with pagination (Lever, Workday), missing salary, remote/hybrid/on-site variants, entity-escaped HTML, an unlisted Ashby job, hourly pay, "2 Locations" and an injection line.
 - Acceptance: a cross-source duplicate merges into one job with 2 `job_source` rows and the ATS data wins, in either order.
 - `uv run pytest`: 106 passed.
+
+## P4 Aggregator + watchlist HTML (2026-12-19)
+- `app/sources/indeed.py` (search cards + mosaic JSON fallback, details only for pre-filter passes, 3-page cap) and `app/sources/watchlist.py` (generic link extraction, keyword-gated details).
+- Runner/ingest: partial results kept on block/budget stops; partial runs don't count toward inactivity.
+- Captcha detection now ignores script/style contents.
+- Fixtures: synthetic Indeed search pages (cards; mosaic-only), viewjob, a captcha page, a watchlist careers page and job pages.
+- Acceptance: the captcha fixture opens the breaker (2 runs → paused, never retried, 3rd run refused); the per-run page cap holds (asked for 10, fetched 3).
+- `uv run pytest`: 118 passed.

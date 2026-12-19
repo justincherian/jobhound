@@ -150,12 +150,18 @@ def _fill_missing(job: Job, nj: NormJob) -> None:
         job.posted_at = nj.raw.posted_at
 
 
-def ingest(s: Session, source: Source, raws: Iterable[RawJob], *, now: dt.datetime | None = None) -> IngestStats:
-    """Store one run's results for `source`. Increments source.run_count."""
+def ingest(s: Session, source: Source, raws: Iterable[RawJob], *, now: dt.datetime | None = None,
+           complete: bool = True) -> IngestStats:
+    """Store one run's results for `source`.
+
+    complete=True: a full listing; increments source.run_count and deactivates stale jobs.
+    complete=False: a partial run (blocked / budget): stores what arrived, no run counted, no deactivation.
+    """
     now = now or utcnow()
     st = IngestStats()
-    source.run_count = (source.run_count or 0) + 1
-    run_no = source.run_count
+    if complete:
+        source.run_count = (source.run_count or 0) + 1
+    run_no = source.run_count or 0
     seen_job_ids: set[int] = set()
     for raw in raws:
         st.fetched += 1
@@ -194,7 +200,8 @@ def ingest(s: Session, source: Source, raws: Iterable[RawJob], *, now: dt.dateti
             link.source_url = raw.url
             link.last_seen_run = run_no
     s.flush()
-    st.deactivated = _deactivate_stale(s, source, run_no)
+    if complete:
+        st.deactivated = _deactivate_stale(s, source, run_no)
     source.last_run_at = now
     return st
 

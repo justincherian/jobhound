@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from app.fetch.limits import BLOCK_STATUS, CAPTCHA_MARKERS
 
+_SCRIPT_STYLE = re.compile(rb"<(script|style)\b[^>]*>.*?</\1\s*>", re.I | re.S)
 _LOGIN_RE = re.compile(r"(log-?in|sign-?in|/(auth|sso|oauth2?)(/|\?|$)|challenge|captcha|checkpoint)", re.I)
 
 
@@ -17,11 +18,15 @@ def is_block_status(status: int) -> bool:
 
 def has_captcha_markers(body: bytes, content_type: str | None) -> bool:
     """Challenge pages are HTML. JSON API payloads aren't checked: a posting that
-    mentions "captcha" must not trip the breaker on an ATS API."""
+    mentions "captcha" must not trip the breaker on an ATS API. Script/style contents
+    are ignored too (see below)."""
     ct = (content_type or "").lower()
     if "json" in ct:
         return False
-    sample = body[:200_000].decode("utf-8", "replace").lower()
+    # Ignore script/style contents: normal pages often ship captcha widgets' JS.
+    # Challenge pages carry the markers in visible text or element ids/classes, which stay.
+    stripped = _SCRIPT_STYLE.sub(b" ", body[:500_000])
+    sample = stripped.decode("utf-8", "replace").lower()
     return any(m in sample for m in CAPTCHA_MARKERS)
 
 

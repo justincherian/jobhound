@@ -62,6 +62,8 @@ class SourceAdapter(ABC):
     def __init__(self, fetcher: Fetcher) -> None:
         self.fetcher = fetcher
         self.stats = DiscoverStats()
+        # Filled as results arrive, so a run cut short (block, budget) keeps what it already has.
+        self.collected: list[RawJob] = []
 
     @abstractmethod
     async def discover(self, params: dict[str, Any], prefilter: PreFilter = keep_all) -> list[RawJob]: ...

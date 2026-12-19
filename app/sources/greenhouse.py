@@ -22,7 +22,6 @@ class GreenhouseAdapter(SourceAdapter):
         res = await self.fetcher.get(API.format(slug=slug), kind=self.kind)
         self.stats.pages += 1
         data = res.json()
-        out: list[RawJob] = []
         for j in data.get("jobs", []) or []:
             self.stats.listed += 1
             title = (j.get("title") or "").strip()
@@ -30,7 +29,7 @@ class GreenhouseAdapter(SourceAdapter):
             if not title or not prefilter(title, loc):
                 self.stats.prefiltered_out += 1
                 continue
-            out.append(
+            self.collected.append(
                 RawJob(
                     source_type=self.type,
                     external_id=str(j.get("id")),
@@ -49,4 +48,4 @@ class GreenhouseAdapter(SourceAdapter):
                     },
                 )
             )
-        return out
+        return self.collected
