@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Resumes</h1>
+{% include "_dropzone.html" %}
+<table>
+  <tr><th>Label</th><th>Status</th><th>Type</th><th>Default</th><th>Enabled</th><th></th></tr>
+  {% for r in resumes %}
+  <tr>
+    <td><a href="/resumes/{{ r.id }}{% if r.status != 'confirmed' %}/review{% endif %}">{{ r.label }}</a></td>
+    <td>{% if r.status == 'confirmed' %}<span class="badge ok">confirmed</span>{% elif r.draft %}<span class="badge warn">review parse</span>{% else %}<span class="badge">waiting for parse</span>{% endif %}</td>
+    <td>{{ r.file_kind or '' }}</td>
+    <td>{% if r.is_default %}★{% elif r.master %}<form method="post" action="/resumes/{{ r.id }}/default"><button>make default</button></form>{% endif %}</td>
+    <td><form method="post" action="/resumes/{{ r.id }}/toggle"><input type="hidden" name="enabled" value="{{ '0' if r.enabled else '1' }}"><button>{{ 'on' if r.enabled else 'off' }}</button></form></td>
+    <td>{% if r.master %}<a href="/resumes/{{ r.id }}/download.docx">DOCX</a> · <a href="/resumes/{{ r.id }}/download.pdf">PDF</a> · <a href="/resumes/{{ r.id }}/download.md">MD</a>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">No resumes yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

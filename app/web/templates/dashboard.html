@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Dashboard</h1>
-<p>JobHound is running.</p>
+{% include "_dropzone.html" %}
+{% block dashboard_more %}{% endblock %}
 {% endblock %}

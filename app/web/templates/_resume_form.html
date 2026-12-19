@@ -1,0 +1,68 @@
+{# Editable master/draft form. `doc` may be None. #}
+{% set b = (doc or {}).get('basics', {}) %}
+<fieldset><legend>Basics</legend>
+  <div class="grid2">
+    <label>Name <input name="basics.name" value="{{ b.get('name','') }}"></label>
+    <label>Email <input name="basics.email" value="{{ b.get('email','') }}"></label>
+    <label>Phone <input name="basics.phone" value="{{ b.get('phone','') }}"></label>
+    <label>Location <input name="basics.location" value="{{ b.get('location','') }}"></label>
+  </div>
+  <label>Links (one per line)<textarea name="basics.links" rows="2">{% for l in b.get('links', []) %}{{ l.url }}
+{% endfor %}</textarea></label>
+</fieldset>
+<fieldset><legend>Summary</legend><textarea name="summary" rows="3">{{ (doc or {}).get('summary','') }}</textarea></fieldset>
+<fieldset><legend>Experience</legend>
+{% for w in rows(doc, 'work') %}{% set i = loop.index0 %}
+  <div class="card entry{% if not w %} blank{% endif %}">
+    <div class="grid2">
+      <label>Title <input name="work.{{i}}.title" value="{{ w.get('title') or '' }}"></label>
+      <label>Company <input name="work.{{i}}.company" value="{{ w.get('company') or '' }}"></label>
+      <label>Start <input name="work.{{i}}.start" value="{{ w.get('start') or '' }}"></label>
+      <label>End <input name="work.{{i}}.end" value="{{ w.get('end') or '' }}" placeholder="blank = present"></label>
+      <label>Location <input name="work.{{i}}.location" value="{{ w.get('location') or '' }}"></label>
+    </div>
+    <label>Bullets (one per line)<textarea name="work.{{i}}.highlights" rows="{{ [ (w.get('highlights') or [])|length + 1, 3 ]|max }}">{% for h in w.get('highlights') or [] %}{{ h.text }}
+{% endfor %}</textarea></label>
+  </div>
+{% endfor %}
+</fieldset>
+<fieldset><legend>Projects</legend>
+{% for p in rows(doc, 'projects') %}{% set i = loop.index0 %}
+  <div class="card entry{% if not p %} blank{% endif %}">
+    <div class="grid2">
+      <label>Name <input name="projects.{{i}}.name" value="{{ p.get('name') or '' }}"></label>
+      <label>Description <input name="projects.{{i}}.description" value="{{ p.get('description') or '' }}"></label>
+    </div>
+    <label>Bullets (one per line)<textarea name="projects.{{i}}.highlights" rows="2">{% for h in p.get('highlights') or [] %}{{ h.text }}
+{% endfor %}</textarea></label>
+  </div>
+{% endfor %}
+</fieldset>
+<fieldset><legend>Education</legend>
+{% for e in rows(doc, 'education') %}{% set i = loop.index0 %}
+  <div class="grid2 entry">
+    <label>Institution <input name="education.{{i}}.institution" value="{{ e.get('institution') or '' }}"></label>
+    <label>Degree <input name="education.{{i}}.degree" value="{{ e.get('degree') or '' }}"></label>
+    <label>Area <input name="education.{{i}}.area" value="{{ e.get('area') or '' }}"></label>
+    <label>End <input name="education.{{i}}.end" value="{{ e.get('end') or '' }}"></label>
+    <input type="hidden" name="education.{{i}}.start" value="{{ e.get('start') or '' }}">
+  </div>
+{% endfor %}
+</fieldset>
+<fieldset><legend>Skills</legend>
+{% for g in rows(doc, 'skills') %}{% set i = loop.index0 %}
+  <div class="grid2 entry">
+    <label>Category <input name="skills.{{i}}.category" value="{{ g.get('category') or '' }}"></label>
+    <label>Items (comma-separated) <input name="skills.{{i}}.items" value="{{ (g.get('items') or [])|join(', ') }}"></label>
+  </div>
+{% endfor %}
+</fieldset>
+<fieldset><legend>Certifications</legend>
+{% for c in rows(doc, 'certifications') %}{% set i = loop.index0 %}
+  <div class="grid2 entry">
+    <label>Name <input name="certifications.{{i}}.name" value="{{ c.get('name') or '' }}"></label>
+    <label>Issuer <input name="certifications.{{i}}.issuer" value="{{ c.get('issuer') or '' }}"></label>
+    <label>Date <input name="certifications.{{i}}.date" value="{{ c.get('date') or '' }}"></label>
+  </div>
+{% endfor %}
+</fieldset>

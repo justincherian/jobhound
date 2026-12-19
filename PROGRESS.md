@@ -70,3 +70,13 @@ One entry per phase (SPEC §12). Newest last.
 
 ## Scope change (2026-12-19)
 - Claude Code only: no Hermes build, CT 109 or §16 comparison. SPEC/CLAUDE.md/README amended on `claude-build`; `COMPARE_ACTIVE_DAYS` removed.
+
+## P6 Resume (2026-12-19)
+- `app/resume/`: `schema.py` (master JSON + stable ids), `extract.py` (PDF/DOCX text, scanned detection, pdftoppm), `parse.py` (LLM parse processor, text or page images, draft + warnings), `render.py` (Markdown, DOCX with the user's template styles or built-in, PDF via LibreOffice), `service.py` (upload, confirm, edit/history/restore, toggle, renders), `form.py`, `guardrail.py` (anti-fabrication checks, used in P7).
+- Web: `app/web/runtime.py` (injectable runtime), resume routes and templates (dropzone on the dashboard and the Resumes page, side-by-side review, master editor, versions, downloads, find-jobs), bell + flash in the base template. Migration `0003`.
+- Acceptance:
+  - round trip of a fake PDF and a fake DOCX: upload → parse (fake gateway) → review → Confirm → MD/DOCX download
+  - the rendered DOCX keeps the template's paragraph styles, run fonts and margins
+  - the scanned PDF goes to the image path
+  - the PDF render test is `system`-marked (skipped in CT 102, runs in CT 110)
+- `uv run pytest`: 220 passed, 2 skipped (system).

@@ -112,7 +112,12 @@ class Resume(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    status: Mapped[str] = mapped_column(String(16), default="confirmed")  # pending_review|confirmed
+    status: Mapped[str] = mapped_column(String(16), default="confirmed")  # pending_review|parsing|confirmed
+    file_kind: Mapped[str | None] = mapped_column(String(8))  # pdf|docx
+    source_text: Mapped[str | None] = mapped_column(Text)  # extracted text, shown on the review screen
+    draft: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # LLM parse awaiting Confirm
+    draft_warnings: Mapped[list[Any] | None] = mapped_column(JSON)
+    template_file: Mapped[str | None] = mapped_column(Text)  # the uploaded DOCX, kept as a template
 
 
 class ResumeVersion(Base):

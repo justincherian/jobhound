@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ resume.label }} {% if resume.is_default %}<span class="badge ok">default</span>{% endif %}</h1>
+{% if not doc %}<p><a href="/resumes/{{ resume.id }}/review">Review and confirm the parse first.</a></p>{% else %}
+<p>Download: <a href="/resumes/{{ resume.id }}/download.docx">DOCX</a> · <a href="/resumes/{{ resume.id }}/download.pdf">PDF</a> · <a href="/resumes/{{ resume.id }}/download.md">Markdown</a>
+  <form method="post" action="/resumes/{{ resume.id }}/find-jobs" style="display:inline"><button>Find jobs for this resume now</button></form></p>
+<form method="post" action="/resumes/{{ resume.id }}/save">
+  {% include "_resume_form.html" %}
+  <p><button class="primary">Save master</button> <span class="muted">The previous master is kept in the history below.</span></p>
+</form>
+{% endif %}
+<h2>Versions</h2>
+<table><tr><th>#</th><th>Kind</th><th>Job</th><th>Created</th><th></th></tr>
+{% for v in versions %}
+  <tr><td>{{ v.id }}</td><td>{{ v.status }}</td><td>{% if v.job_id %}<a href="/jobs/{{ v.job_id }}">job {{ v.job_id }}</a>{% endif %}</td><td>{{ v.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+  <td><a href="/resumes/{{ resume.id }}/download.docx?version={{ v.id }}">DOCX</a> · <a href="/resumes/{{ resume.id }}/download.pdf?version={{ v.id }}">PDF</a> · <a href="/resumes/{{ resume.id }}/download.md?version={{ v.id }}">MD</a>
+  {% if v.status == 'master_history' %}<form method="post" action="/resumes/{{ resume.id }}/restore/{{ v.id }}" style="display:inline"><button>restore</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No versions yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

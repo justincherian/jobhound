@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Review parse: {{ resume.label }}</h1>
+{% if not doc %}
+  <div class="card">
+    <p>The parse hasn't run yet (the LLM may be unavailable, or it's queued for the daily window).</p>
+    <form method="post" action="/resumes/{{ resume.id }}/parse"><button class="primary">Parse now (may wake the GPU PC, ~30 s)</button></form>
+  </div>
+{% endif %}
+{% if warnings %}
+  <div class="card warnbox"><strong>Check these:</strong> numbers in the parse that don't appear in the extracted text:
+    {% for w in warnings %}<span class="badge bad">{{ w.token }}</span>{% endfor %}</div>
+{% endif %}
+<div class="grid2 review">
+  <section><h2>Original text</h2><pre class="source">{{ resume.source_text or '(scanned PDF: parsed from page images)' }}</pre></section>
+  <section><h2>Parsed fields (editable)</h2>
+    <form method="post" action="/resumes/{{ resume.id }}/confirm">
+      {% include "_resume_form.html" %}
+      <label><input type="checkbox" name="find_jobs" value="1"> Find jobs for this resume now</label>
+      <p><button class="primary" {% if not doc %}disabled{% endif %}>Confirm as master</button>
+         <span class="muted">Nothing is saved as master until you confirm.</span></p>
+    </form>
+  </section>
+</div>
+{% endblock %}
