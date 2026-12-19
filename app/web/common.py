@@ -16,6 +16,15 @@ WEB = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(WEB / "templates"))
 
 
+def safe_href(url) -> str:
+    """Only http(s) URLs become links; anything else (javascript:, data:) becomes '#'."""
+    u = (url or "").strip()
+    return u if u.lower().startswith(("http://", "https://")) else "#"
+
+
+templates.env.filters["safe_href"] = safe_href
+
+
 def rt(request: Request):
     return request.app.state.runtime
 

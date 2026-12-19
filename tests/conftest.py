@@ -56,6 +56,12 @@ def _guard_sendto(self, data, *args):
 
 
 @pytest.fixture(autouse=True)
+def _fixed_dictionary(monkeypatch):
+    """Letters' dictionary check uses a small fixed word list, so tests don't depend on the host."""
+    monkeypatch.setenv("JOBHOUND_DICT", str(Path(__file__).resolve().parent / "fixtures" / "dict_small.txt"))
+
+
+@pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _guard_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", _guard_connect_ex)

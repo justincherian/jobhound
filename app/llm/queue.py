@@ -97,11 +97,11 @@ def _extract_json(text: str) -> Any:
 
 async def call_json(ctx: LlmContext, *, kind: str, prompt_name: str, messages: list[dict[str, Any]],
                     schema: dict[str, Any], model_cls: type[BaseModel], temperature: float = 0.2,
-                    max_tokens: int | None = None) -> BaseModel:
+                    max_tokens: int | None = None, parse_retry: bool = True) -> BaseModel:
     """Schema-constrained call, validated with Pydantic; retry once on a parse failure."""
     phash = prompt_hash(*(json.dumps(m, sort_keys=True) for m in messages))
     last_err = "ParseError"
-    for attempt in range(2):
+    for attempt in range(2 if parse_retry else 1):
         if ctx.calls >= ctx.max_calls:
             raise CallBudgetSpent()
         res = await ctx.gateway.chat(messages, schema_name=prompt_name, schema=schema, temperature=temperature,
@@ -230,6 +230,8 @@ async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway,
                 break
         except ItemFailed as e:
             new_status, err = "failed", e.reason
+        except Exception as e:  # never leave an item stuck in "running"
+            new_status, err = "failed", f"error:{type(e).__name__}"
         _set(sm, item_id, new_status, err, result, clock)
         out.item_status[item_id] = new_status
         out.results[item_id] = result

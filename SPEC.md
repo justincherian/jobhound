@@ -338,7 +338,7 @@ Follow the lab's usual practice: check first, one change at a time, backups and 
 - sshd off (`pct enter 110` for access). Install unattended security updates with the same `52srt3-unattended` drop-in as the other CTs.
 
 **D3 Install**
-- `apt-get install --no-install-recommends python3 python3-venv git ca-certificates libreoffice-writer-nogui poppler-utils fonts-liberation fonts-dejavu-core`, then `uv` (pinned, sha256-checked as with the Hermes install).
+- `apt-get install --no-install-recommends python3 python3-venv git ca-certificates libreoffice-writer-nogui poppler-utils fonts-liberation fonts-dejavu-core wamerican` (wamerican added 2026-12-19: the cover-letter guardrail's word list), then `uv` (pinned, sha256-checked as with the Hermes install).
 - **No GitHub credential in CT 110.** From CT 102, `git archive --format=tar.gz HEAD` of the tested commit, then `pct push 110 <tarball> /opt/jobhound.tar.gz` (through Viper) and unpack it to `/opt/jobhound`. Record the commit hash in `/opt/jobhound/VERSION`. Updates later work the same way.
 - `/etc/jobhound/jobhound.env` (root `600`): fill in the §11 placeholders; enter `LLM_API_KEY` with `read -rs`. To move the key without displaying it: on Ryzenous, `Get-Content C:\ProgramData\srt3\jobhound\llm-api.key | Set-Clipboard`, paste at the `read -rs` prompt in `pct enter 110`, then `Set-Clipboard -Value $null`. **Justin does this step**; Claude never reads or relays the key. Keep a backup copy of the file without the key.
 - `deploy/install.sh` → `jobhound.service` enabled. `jobhound check` must pass every line.

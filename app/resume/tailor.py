@@ -229,10 +229,17 @@ def accept(sm: sessionmaker[Session], draft_version_id: int, selected: list[int]
             raise AcceptRefused(f"blocked changes can't be accepted: {bad}")
         doc = apply_changes(master, clean)
         v = ResumeVersion(resume_id=r.id, job_id=d.job_id, json=doc, status="accepted", created_at=utcnow(),
-                          diff={"from_draft": d.id, "accepted": selected, "changes": clean})
+                          diff={"from_draft": d.id, "accepted": selected, "changes": clean,
+                                "master_hash": master_hash(master)})
         s.add(v)
         s.flush()
         return v.id
+
+
+def master_hash(master: dict[str, Any]) -> str:
+    import hashlib
+
+    return hashlib.sha256(json.dumps(master, sort_keys=True).encode()).hexdigest()
 
 
 def apply_to_master(sm: sessionmaker[Session], version_id: int) -> None:
@@ -243,4 +250,7 @@ def apply_to_master(sm: sessionmaker[Session], version_id: int) -> None:
         if v is None or v.status != "accepted":
             raise AcceptRefused("only accepted versions can be applied to the master")
         rid, doc = v.resume_id, v.json
+        current = s.get(Resume, rid).master
+        if (v.diff or {}).get("master_hash") != master_hash(current):
+            raise AcceptRefused("the master changed after this version was accepted; tailor again")
     update_master(sm, rid, doc, note=f"apply tailored v{version_id}")

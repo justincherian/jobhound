@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
@@ -134,8 +135,8 @@ def download(request: Request, rid: int, fmt: str, version: int | None = None):
     r = rt(request)
     try:
         path, how = service.render_files(r.settings, r.sm, rid, version, fmt)
-    except (ValueError, RuntimeError) as e:
-        return _go(f"/resumes/{rid}", f"Render failed: {e}")
+    except (ValueError, RuntimeError, subprocess.SubprocessError) as e:
+        return _go(f"/resumes/{rid}", f"Render failed: {type(e).__name__ if isinstance(e, subprocess.SubprocessError) else e}")
     return FileResponse(path, media_type=MEDIA[fmt], filename=path.name, headers={"X-Render": how})
 
 

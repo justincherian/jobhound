@@ -26,7 +26,7 @@ from app.llm.queue import ItemFailed, LlmContext, call_json, processor
 from app.llm.schemas import LETTER_JSON_SCHEMA, CoverLetterOut
 from app.llm.score import job_posting_text
 from app.models import Company, CoverLetter, Job, Resume, ResumeVersion
-from app.resume.guardrail import KNOWN_SKILLS, Guardrail, master_text
+from app.resume.guardrail import Guardrail
 from app.resume.schema import bullet_index
 from app.timeutil import utcnow
 
@@ -42,39 +42,61 @@ def body_words(out: CoverLetterOut) -> int:
     return sum(len(p.text.split()) for p in out.paragraphs)
 
 
+def _norm_text(text: str) -> str:
+    return " ".join(re.sub(r"[-\u2010-\u2015]", " ", (text or "").lower()).split())
+
+
 def banned_hits(text: str, banned: list[str]) -> list[str]:
-    low = text.lower()
-    return [b for b in banned if re.search(rf"(?<!\w){re.escape(b.lower())}(?!\w)", low)]
+    """Whitespace/hyphen-insensitive, and each word may carry a suffix ("passionately")."""
+    low = _norm_text(text)
+    hits = []
+    for b in banned:
+        words = _norm_text(b).split()
+        if not words:
+            continue
+        rx = r"(?<!\w)" + r"\s+".join(re.escape(w) + r"\w*" for w in words) + r"(?!\w)"
+        if re.search(rx, low):
+            hits.append(b)
+    return hits
 
 
 def check_letter(text: str, *, resume_doc: dict[str, Any], posting: str, notes: str, settings: Settings,
-                 evidence_ids: list[str] | None = None, paragraphs: int | None = None) -> list[dict[str, str]]:
-    issues: list[dict[str, str]] = []
-    for b in banned_hits(text, settings.banned_phrases):
-        issues.append({"kind": "banned_phrase", "token": b})
-    # anti-fabrication: the allowed vocabulary is resume + posting + the user's notes ...
-    combined = {"_resume": resume_doc, "_posting": posting, "_notes": notes}
-    guard = Guardrail(combined)
-    for i in guard.check(text).as_list():
-        issues.append(i)
-    # ... but a tool/skill is only allowed if the RESUME (or the user's notes) has it
-    rtext = (master_text(resume_doc) + "\n" + notes).lower()
-    for tok in set(re.findall(r"[a-z][a-z0-9+#.\-]*[a-z0-9+#]", text.lower())):
-        if tok in KNOWN_SKILLS and not re.search(rf"(?<![\w]){re.escape(tok)}(?![\w])", rtext):
-            issues.append({"kind": "skill_not_in_resume", "token": tok})
-    # numbers: from the resume or notes only (a posting's "5+ years" is not the candidate's)
-    rnums = Guardrail({"_resume": resume_doc, "_notes": notes}).master_numbers
-    from app.resume.guardrail import numbers_in
+                 evidence_ids: list[str] | None = None, paragraphs: int | None = None,
+                 requirements: list[dict[str, Any]] | None = None,
+                 target_names: list[str] | None = None) -> list[dict[str, str]]:
+    """Same anti-fabrication rule as §7: words/numbers about the candidate must come from the resume
+    or the user's notes; posting terms only in sentences that don't speak about the candidate."""
+    from app.resume.guardrail import load_dictionary
 
-    for n in numbers_in(text):
-        if n not in rnums and re.sub(r"[^0-9.]", "", n) not in rnums:
-            issues.append({"kind": "number", "token": n})
+    issues: list[dict[str, str]] = [{"kind": "banned_phrase", "token": b} for b in banned_hits(text, settings.banned_phrases)]
+    names = [n for n in (target_names or []) if n and n.strip()]
+    guard = Guardrail(resume_doc, posting, extra_text=notes + "\n" + "\n".join(names))
+    issues += guard.check(text, posting_ok=True, dictionary=load_dictionary()).as_list()
+    # The target company and role may be named anywhere, but never claimed as the candidate's past.
+    from app.resume.guardrail import FIRST_PERSON, master_text, sentences
+
+    own = master_text(resume_doc).lower() + "\n" + notes.lower()
+    for sent in sentences(text):
+        if not FIRST_PERSON.search(sent):
+            continue
+        for n in names:
+            if n.lower() in own:
+                continue
+            rx = (r"\b(worked|work|served|serve|employed|was|were|been|am|joined|interned|led|managed)\b[^.]{0,40}?"
+                  r"\b(at|for|with|as)\s+(the\s+)?" + re.escape(n.lower()))
+            if re.search(rx, sent.lower()):
+                issues.append({"kind": "claimed_target", "token": n})
     known = bullet_index(resume_doc)
     for bid in evidence_ids or []:
         if bid not in known:
             issues.append({"kind": "missing_source", "token": bid})
     if paragraphs is not None and not (3 <= paragraphs <= 4):
         issues.append({"kind": "paragraphs", "token": str(paragraphs)})
+    if requirements is not None:
+        backed = [r for r in requirements if r.get("evidence_bullet_ids") and
+                  all(e in known for e in r["evidence_bullet_ids"])]
+        if len(backed) < 2:
+            issues.append({"kind": "requirements", "token": f"{len(backed)} backed (need 2-3)"})
     seen, out = set(), []
     for i in issues:
         key = (i["kind"], i["token"].lower())
@@ -94,6 +116,12 @@ def build_letter_messages(resume_doc: dict[str, Any], posting: str, notes: str, 
     return [{"role": "system", "content": prompts.body("cover_letter")}, {"role": "user", "content": user}]
 
 
+def _target_names(s: Session, job_id: int) -> list[str]:
+    job = s.get(Job, job_id)
+    company = s.get(Company, job.company_id) if job and job.company_id else None
+    return [x for x in ((company.name if company else None), job.title if job else None) if x]
+
+
 def _inputs(s: Session, payload: dict[str, Any]) -> tuple[dict[str, Any], str, int | None]:
     job = s.get(Job, payload["job_id"])
     if job is None:
@@ -102,7 +130,8 @@ def _inputs(s: Session, payload: dict[str, Any]) -> tuple[dict[str, Any], str, i
     vid = payload.get("resume_version_id")
     if vid:
         v = s.get(ResumeVersion, vid)
-        if v is None or v.status not in ("accepted", "master_history"):
+        if v is None or v.status not in ("accepted", "master_history") or (
+                payload.get("resume_id") and v.resume_id != payload["resume_id"]):
             raise ItemFailed("bad_resume_version")
         doc = v.json
     else:
@@ -120,18 +149,21 @@ async def cover_letter_item(ctx: LlmContext, item) -> dict[str, Any]:
     notes = (p.get("notes") or "")[:2000]
     with session_scope(ctx.sm) as s:
         doc, posting, vid = _inputs(s, p)
+        names = _target_names(s, p["job_id"])
     feedback = None
     out: CoverLetterOut | None = None
     issues: list[dict[str, str]] = []
-    for attempt in range(2):  # at most one regenerate
+    for attempt in range(2):  # at most one regenerate (and no parse-retry on it): <= 3 calls
         out = await call_json(ctx, kind="cover_letter", prompt_name="cover_letter",
                               messages=build_letter_messages(doc, posting, notes, tone, feedback),
                               schema=LETTER_JSON_SCHEMA, model_cls=CoverLetterOut, temperature=0.5,
-                              max_tokens=max(ctx.settings.llm_max_tokens, 1500))
+                              max_tokens=max(ctx.settings.llm_max_tokens, 1500), parse_retry=attempt == 0)
         text = letter_text(out)
         ev = [e for para in out.paragraphs for e in para.evidence_bullet_ids]
         issues = check_letter(text, resume_doc=doc, posting=posting, notes=notes, settings=ctx.settings,
-                              evidence_ids=ev, paragraphs=len(out.paragraphs))
+                              evidence_ids=ev, paragraphs=len(out.paragraphs),
+                              requirements=[r.model_dump() for r in out.requirements_addressed],
+                              target_names=names)
         wc = body_words(out)
         if not (ctx.settings.letter_min_words <= wc <= ctx.settings.letter_max_words):
             issues.append({"kind": "length", "token": f"{wc} words"})
@@ -141,7 +173,7 @@ async def cover_letter_item(ctx: LlmContext, item) -> dict[str, Any]:
     with session_scope(ctx.sm) as s:
         cl = CoverLetter(job_id=p["job_id"], resume_version_id=vid, text=letter_text(out), created_at=utcnow(),
                          meta={"tone": tone, "notes": notes, "issues": issues, "blocked": bool(issues),
-                               "author": "llm", "resume_id": p.get("resume_id"),
+                               "author": "llm", "llm_text": letter_text(out), "resume_id": p.get("resume_id"),
                                "requirements": [r.model_dump() for r in out.requirements_addressed],
                                "prompt_version": prompts.version("cover_letter")})
         s.add(cl)
@@ -149,16 +181,24 @@ async def cover_letter_item(ctx: LlmContext, item) -> dict[str, Any]:
         return {"cover_letter_id": cl.id, "issues": len(issues)}
 
 
-def save_user_edit(settings: Settings, sm: sessionmaker[Session], letter_id: int, text: str) -> int:
-    """A new version authored by the user. Checks still run and are shown; export is allowed."""
+def save_user_edit(settings: Settings, sm: sessionmaker[Session], letter_id: int, text: str,
+                   verified: bool = False) -> int:
+    """A new version edited by the user. Checks re-run. Export stays blocked while issues remain,
+    unless the user ticks "I've checked these statements" (their own letter, their call). An
+    LLM draft saved back unchanged never clears its block."""
     with session_scope(sm) as s:
         old = s.get(CoverLetter, letter_id)
         meta = dict(old.meta or {})
         job_id, vid = old.job_id, old.resume_version_id
         payload = {"job_id": job_id, "resume_version_id": vid, "resume_id": meta.get("resume_id")}
         doc, posting, _ = _inputs(s, payload)
-        issues = check_letter(text, resume_doc=doc, posting=posting, notes=meta.get("notes", ""), settings=settings)
-        meta.update({"issues": issues, "blocked": False, "author": "user", "edited_from": letter_id})
+        issues = check_letter(text, resume_doc=doc, posting=posting, notes=meta.get("notes", ""), settings=settings,
+                              target_names=_target_names(s, job_id))
+        llm_text = meta.get("llm_text") or (old.text if meta.get("author") == "llm" else None)
+        unchanged = llm_text is not None and _norm_text(text) == _norm_text(llm_text)
+        blocked = bool(issues) and (unchanged or not verified)
+        meta.update({"issues": issues, "blocked": blocked, "author": "user", "edited_from": letter_id,
+                     "verified_by_user": bool(verified and issues and not unchanged), "llm_text": llm_text})
         cl = CoverLetter(job_id=job_id, resume_version_id=vid, text=text.strip(), created_at=utcnow(), meta=meta)
         s.add(cl)
         s.flush()

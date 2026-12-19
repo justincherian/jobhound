@@ -43,8 +43,8 @@ def canonical_url(url: str | None) -> str | None:
         return None
     p = urlsplit(url.strip())
     host = (p.hostname or "").lower()
-    if not host:
-        return None
+    if not host or p.scheme.lower() not in ("http", "https"):
+        return None  # javascript:, data:, file: ... never stored as links
     netloc = host + (f":{p.port}" if p.port and p.port not in (80, 443) else "")
     q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=False)
          if not k.lower().startswith("utm_") and k.lower() not in TRACKING_PARAMS]
@@ -194,10 +194,11 @@ def ingest(s: Session, source: Source, raws: Iterable[RawJob], *, now: dt.dateti
             job.is_active = True
         seen_job_ids.add(job.id)
         link = s.scalar(select(JobSource).where(JobSource.job_id == job.id, JobSource.source_id == source.id))
+        safe_url = raw.url if canonical_url(raw.url) else None
         if link is None:
-            s.add(JobSource(job_id=job.id, source_id=source.id, source_url=raw.url, last_seen_run=run_no))
+            s.add(JobSource(job_id=job.id, source_id=source.id, source_url=safe_url, last_seen_run=run_no))
         else:
-            link.source_url = raw.url
+            link.source_url = safe_url
             link.last_seen_run = run_no
     s.flush()
     if complete:

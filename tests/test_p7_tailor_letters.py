@@ -116,7 +116,8 @@ def letter_json(paras=None, extra="") -> str:
     if extra:
         ps[0]["text"] += " " + extra
     return json.dumps({"greeting": "Dear Hiring Team,", "paragraphs": ps,
-                       "requirements_addressed": [{"requirement": "sensor fusion", "evidence_bullet_ids": ["w1b1"]}],
+                       "requirements_addressed": [{"requirement": "sensor fusion", "evidence_bullet_ids": ["w1b1"]},
+                                                  {"requirement": "calibration", "evidence_bullet_ids": ["w1b2"]}],
                        "closing": "Sincerely,\nAlex Example"})
 
 
@@ -251,14 +252,20 @@ def test_banned_phrase_twice_blocks_export_until_user_edits(client, sm, seeded, 
 
 
 @pytest.mark.parametrize("extra,kind", [
-    ("I also deployed it on Kubernetes.", "skill_not_in_resume"),
+    ("I also deployed it on Kubernetes.", "known_skill"),
     ("It cut false positives by 35%.", "number"),
     ("Earlier I worked at Waymo.", "new_term"),
-    ("I bring 5+ years in lidar.", "skill_not_in_resume"),
+    ("I bring 5+ years in lidar.", "known_skill"),
+    ("I bring 5+ years of perception work.", "number"),
+    ("I used Bazel and Snowflake daily.", "known_skill"),
+    ("I hold a Stanford PhD.", "new_term"),
+    ("Over ten years I cut errors by thirty percent.", "number"),
+    ("I previously worked at Acme Robotics.", "claimed_target"),
 ])
 def test_letter_fabrication_checks(migrated, extra, kind):
     text = "Dear Hiring Team,\n\n" + LETTER_PARAS[0] + " " + extra + "\n\nSincerely,\nAlex Example"
-    issues = check_letter(text, resume_doc=MASTER, posting=POSTING, notes="", settings=migrated)
+    issues = check_letter(text, resume_doc=MASTER, posting=POSTING + " Must know Bazel and Snowflake. Stanford PhD.",
+                          notes="", settings=migrated, target_names=["Acme Robotics", "Senior Perception Engineer"])
     assert kind in {i["kind"] for i in issues}
 
 
@@ -266,7 +273,7 @@ def test_letter_may_name_company_and_use_notes(migrated):
     text = ("Dear Hiring Team,\n\n" + LETTER_PARAS[0] + " I relocated from Detroit to Oakland."
             + "\n\nSincerely,\nAlex Example")
     issues = check_letter(text, resume_doc=MASTER, posting=POSTING, notes="mention I relocated from Detroit",
-                          settings=migrated)
+                          settings=migrated, target_names=["Acme Robotics", "Senior Perception Engineer"])
     assert issues == []
 
 

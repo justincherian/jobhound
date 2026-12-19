@@ -4,6 +4,7 @@ the master until the user clicks Confirm on the review screen."""
 from __future__ import annotations
 
 import base64
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -70,7 +71,7 @@ async def parse_resume_item(ctx: LlmContext, item: LlmQueue) -> dict[str, Any]:
     if kind == "pdf" and extract.is_scanned(text):
         try:
             images = extract.pdf_pages_to_png(path)
-        except (RuntimeError, OSError) as e:
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             raise ItemFailed(f"scanned_pdf_render:{type(e).__name__}") from None
         if not images:
             raise ItemFailed("scanned_pdf_no_pages")

@@ -4,7 +4,7 @@
 <p><strong>{{ company.name if company else '' }}</strong> · {{ job.location_raw or 'location unknown' }} · {{ job.remote_type }}
   {% if job.salary_min or job.salary_max %}· ${{ '{:,.0f}'.format(job.salary_min or 0) }}–{{ '{:,.0f}'.format(job.salary_max or 0) }}{% endif %}
   {% if job.posted_at %}· posted {{ job.posted_at.strftime('%Y-%m-%d') }}{% endif %}
-  {% if job.canonical_url %}· <a href="{{ job.canonical_url }}" rel="noopener noreferrer" target="_blank">original posting</a>{% endif %}</p>
+  {% if job.canonical_url %}· <a href="{{ job.canonical_url|safe_href }}" rel="noopener noreferrer" target="_blank">original posting</a>{% endif %}</p>
 {% for f in job.flags or [] %}<span class="badge {{ 'bad' if f == 'suspicious_text' else 'warn' }}">{{ f.replace('_',' ') }}</span> {% endfor %}
 <div class="actions">
   {% for s in ['saved','applied','hidden','rejected'] %}<form method="post" action="/jobs/{{ job.id }}/status" style="display:inline"><input type="hidden" name="status" value="{{ s }}"><button>{{ {'saved':'Save','applied':'Mark applied','hidden':'Hide','rejected':'Reject'}[s] }}</button></form>{% endfor %}
@@ -45,7 +45,7 @@
   </form>{% endif %}
   {% for c in letters %}<div><a href="/letters/{{ c.id }}">letter {{ c.id }}</a> · {{ (c.meta or {}).get('author','llm') }}{% if (c.meta or {}).get('blocked') %} <span class="badge bad">failed checks</span>{% endif %}</div>{% endfor %}
   <h2>Sources</h2>
-  <ul>{% for l in links %}<li>{% if l.source_url %}<a href="{{ l.source_url }}" rel="noopener noreferrer" target="_blank">{{ l.source_url[:80] }}</a>{% endif %}</li>{% endfor %}</ul>
+  <ul>{% for l in links %}<li>{% if l.source_url %}<a href="{{ l.source_url|safe_href }}" rel="noopener noreferrer" target="_blank">{{ l.source_url[:80] }}</a>{% endif %}</li>{% endfor %}</ul>
 </section>
 <section>
   <h2>Description</h2>

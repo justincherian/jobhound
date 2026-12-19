@@ -86,3 +86,9 @@ One entry per phase (SPEC §12). Newest last.
 - Web: Jobs list (filters/sort/badges), job detail (score breakdown, actions, tailor, cover letter), tailor diff page (per-change accept, red blocked changes, keyword coverage, downloads, apply to master), letter page (edit, versions, export).
 - Acceptance: an injected fake metric (35%) is blocked and can't be accepted even through a crafted POST; the banned-phrase test passes (one regenerate; if it persists, export is blocked until the user edits).
 - `uv run pytest`: 249 passed, 2 skipped (system).
+
+## P7 review fixes (2026-12-19)
+- Fresh-subagent guardrail review of P6/P7: 13 findings (4 HIGH, 3 MEDIUM, 6 LOW), all fixed. Table in DECISIONS.md; regression tests in `tests/test_p7_review_fixes.py`.
+- The guardrail is now an allowlist (master + COMMON words; letters also dictionary words and the target names); numbers keep their units, and number words count as numbers.
+- SPEC §15 D3: `wamerican` added to the apt list.
+- `uv run pytest`: 290 passed, 2 skipped (system).

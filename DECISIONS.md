@@ -137,3 +137,23 @@ Risks it noted for §7/§8, handled in P6/P7: stable bullet ids for `source_bull
   - The list ranks each job by its best match over profiles (or the selected profile), hides hidden/rejected unless that status is filtered, and badges "not yet scored" and "suspicious text".
   - Opening a job marks `new` → `seen`. Save, Hide, Mark applied and Reject apply to all of the job's matches.
   - Posting HTML is never rendered: Jinja autoescape plus `<pre>`, and outbound links use `rel=noopener noreferrer`.
+
+## P7 guardrail review (fresh subagent, §12) and fixes
+A fresh `general-purpose` subagent reviewed commit dc808bf against §0, §1, §4, §6, §7 and §8: read-only and offline (it ran the 249 tests and probed the guardrail with local snippets). It found 4 HIGH, 3 MEDIUM and 6 LOW issues. All were fixed and have regression tests (`tests/test_p7_review_fixes.py`). The guardrail was rewritten to an **allowlist**: a word must be in the master (or the user's notes) or on a curated COMMON list, instead of only screening for suspicious tokens.
+
+| # | Sev | Finding | Fix |
+|---|---|---|---|
+| 1 | HIGH | A proper noun at sentence start (or after `:` `;` `.`) was never checked ("Google partnership: …", "Stanford-trained …") | Every capitalized token is checked in every position; a sentence-initial word is exempt only if it's a COMMON word. Unicode-aware tokens (Ørsted) |
+| 2 | HIGH | Numbers as words or glued to units were invisible ("forty percent", "10ms", "doubling", "a decade") | Number tokens keep attached units (10ms, 3GHz, 4x, $4, 40%); number words map to digits ("forty percent" → 40%); multiplier words (double/triple/half/decade/dozen/N-fold) count as numbers and must be in the source |
+| 3 | HIGH | A bare number in the source allowed any metric built on it ("4 engineers" → "4x", "$4", "4%") | Numbers are compared WITH their unit; a bare number may drop a unit ("40" from "40%") but never add one |
+| 4 | HIGH | Cover letters accepted skills, degrees and titles from the posting ("I hold a Stanford PhD", "I used Bazel"), and number words | Posting words and numbers are allowed only in sentences that don't speak about the candidate (no I/me/my…). First-person sentences must use resume/notes words, lowercase dictionary words (Debian `wamerican`, added to §15 D3), or the target company/role names; claiming the target company/role as past employment is blocked (`claimed_target`). Lexicon skills are blocked in first person |
+| 5 | MED | Lowercase tools outside the lexicon and non-ASCII names passed ("databricks", "Ørsted") | Allowlist: any word not in the master and not COMMON is blocked in tailoring (`unverified_word`; letters also accept dictionary words); the lexicon was extended (bazel, snowflake, databricks) |
+| 6 | MED | Saving a blocked LLM letter unchanged cleared the export block | An unchanged LLM draft never clears its block; an edited letter with remaining issues stays blocked unless the user ticks "I've checked the flagged statements" (stored as `verified_by_user`) |
+| 7 | MED | Stored XSS via `javascript:` job URLs (`canonical_url`, `source_url`) | `canonical_url` keeps only http(s); `job_source.source_url` is stored only when safe; templates use a `safe_href` filter (non-http(s) → `#`); digest links filtered too |
+| 8 | LOW | Unexpected exceptions left queue items `running` forever (e.g. pdftoppm `CalledProcessError`) | `drain()` marks any unexpected error `failed:error:<Class>`; parse and the download/export routes catch `SubprocessError` |
+| 9 | LOW | Banned-phrase match was exact | Hyphen- and whitespace-insensitive; each word may carry a suffix ("passionately") |
+| 10 | LOW | A letter could take 4 calls, not 2 | The regenerate skips the parse retry: ≤ 3 calls per letter (attempt + parse retry + one regenerate) |
+| 11 | LOW | A letter could use resume B's version for resume A; Apply-to-master could revert later master edits; the "2–3 requirements" rule wasn't enforced | Version must belong to the payload's resume; accepted versions record the master hash and Apply refuses if the master changed since; ≥ 2 requirements with valid evidence ids, else regenerate/flag |
+| 12 | LOW | No tests for 1–6 | Added (36 tests) |
+
+Known tradeoff: the allowlist makes tailoring stricter. A rephrase that uses a word that's neither in the master nor on the COMMON list is blocked and shown in red. That's deliberate (§0 rule 3: when in doubt, block). The COMMON list can be extended in code.

@@ -8,6 +8,7 @@
   {% for i in issues %}<span class="badge bad">{{ i.kind.replace('_',' ') }}: {{ i.token }}</span> {% endfor %}</div>{% endif %}
 <form method="post" action="/letters/{{ cl.id }}/save">
   <textarea name="text" rows="22">{{ cl.text }}</textarea>
+  {% if issues %}<p><label><input type="checkbox" name="verified" value="1"> I've checked the flagged statements: they're true and I wrote or approved them.</label></p>{% endif %}
   <p><button class="primary">Save as new version</button></p>
 </form>
 {% if not (cl.meta or {}).get('blocked') %}<p>Export: <a href="/letters/{{ cl.id }}/download.docx">DOCX</a> · <a href="/letters/{{ cl.id }}/download.pdf">PDF</a> · <a href="/letters/{{ cl.id }}/download.md">Markdown</a></p>{% endif %}

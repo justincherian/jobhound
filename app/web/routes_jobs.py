@@ -3,6 +3,7 @@ tailoring diff UI, cover letters."""
 
 from __future__ import annotations
 
+import subprocess
 from urllib.parse import quote
 
 from fastapi import APIRouter, Form, Request
@@ -217,9 +218,9 @@ def letter_view(request: Request, lid: int):
 
 
 @router.post("/letters/{lid}/save")
-def letter_save(request: Request, lid: int, text: str = Form(...)):
+def letter_save(request: Request, lid: int, text: str = Form(...), verified: str = Form("")):
     r = rt(request)
-    new_id = save_user_edit(r.settings, r.sm, lid, text)
+    new_id = save_user_edit(r.settings, r.sm, lid, text, verified=verified == "1")
     return _go(f"/letters/{new_id}", "Saved as a new version")
 
 
@@ -230,6 +231,6 @@ def letter_download(request: Request, lid: int, fmt: str):
     r = rt(request)
     try:
         p = render_letter(r.settings, r.sm, lid, fmt)
-    except (ValueError, RuntimeError) as e:
-        return _go(f"/letters/{lid}", f"Export refused: {e}")
+    except (ValueError, RuntimeError, subprocess.SubprocessError) as e:
+        return _go(f"/letters/{lid}", f"Export refused: {type(e).__name__ if isinstance(e, subprocess.SubprocessError) else e}")
     return FileResponse(p, media_type=MEDIA[fmt], filename=p.name)
