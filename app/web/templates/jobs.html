@@ -3,8 +3,8 @@
 {% block content %}
 <div class="page-head">
   <div><h1>{{ active.name if active else 'Jobs' }}</h1>
-    <p class="subtitle">{{ rows|length }} {{ 'match' if rows|length == 1 else 'matches' }}{% if since %} found since {{ since.strftime('%b %-d, %H:%M') }} UTC{% endif %}{% if not active %} across all profiles{% endif %}, best first.</p></div>
-  {% if active or since %}<a class="btn" href="/jobs">Show all jobs</a>{% endif %}
+    <p class="subtitle">{{ rows|length }} {{ 'match' if rows|length == 1 else 'matches' }}{% if person %} for {{ person.label }}{% endif %}{% if since %} found since {{ since.strftime('%b %-d, %H:%M') }} UTC{% endif %}{% if not active %} across {{ 'their' if person else 'all' }} searches{% endif %}, best first.</p></div>
+  <div class="row">{% include "_people.html" %}{% if active or since %}<a class="btn" href="/jobs">Show all{{ ' of ' ~ person.label ~ "'s" if person }} jobs</a>{% endif %}</div>
 </div>
 {% if searches %}
 <div class="card tight">
@@ -22,7 +22,7 @@
 <form method="get" class="toolbar">
   {% if f.since %}<input type="hidden" name="since" value="{{ f.since }}">{% endif %}
   <label class="search" style="margin:0">{{ ui.icon('search') }}<input name="q" placeholder="Search title or company" value="{{ f.q }}" aria-label="Search"></label>
-  <select name="profile" aria-label="Profile"><option value="">All profiles</option>{% for p in profiles %}<option value="{{ p.id }}" {% if f.profile == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+  <select name="profile" aria-label="Search"><option value="">All searches</option>{% for p in profiles %}<option value="{{ p.id }}" {% if f.profile == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
   <select name="status" aria-label="Status"><option value="">Open</option>{% for s in statuses %}<option value="{{ s }}" {% if f.status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}</select>
   <select name="remote" aria-label="Work mode"><option value="">Any mode</option>{% for x in ['remote','hybrid','onsite','unknown'] %}<option value="{{ x }}" {% if f.remote == x %}selected{% endif %}>{{ x|capitalize }}</option>{% endfor %}</select>
   <input name="min_score" type="number" min="0" max="100" placeholder="Min score" value="{{ f.min_score if f.min_score is not none else '' }}" style="width:110px" aria-label="Minimum score">

@@ -131,3 +131,51 @@ LETTER_JSON_SCHEMA = {
         "closing": {"type": "string"},
     },
 }
+
+
+# ------------------------------------------------------------------ profile suggestion (per person)
+SENIORITY_LEVELS = ("intern", "junior", "mid", "senior", "staff", "principal", "lead", "manager", "director")
+
+
+class ProfileSuggestion(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    titles: list[str] = Field(default_factory=list)
+    must_have: list[str] = Field(default_factory=list)
+    exclude: list[str] = Field(default_factory=list)
+    seniority: list[str] = Field(default_factory=list)
+    location: str = ""
+    remote_ok: bool = True
+
+    @field_validator("titles", "must_have", "exclude")
+    @classmethod
+    def _clean(cls, v: list[str]) -> list[str]:
+        out = []
+        for x in v:
+            x = " ".join(str(x).split())[:60]
+            if 2 <= len(x) and x.lower() not in {o.lower() for o in out}:
+                out.append(x)
+        return out[:15]
+
+    @field_validator("seniority")
+    @classmethod
+    def _levels(cls, v: list[str]) -> list[str]:
+        return [x for x in dict.fromkeys(str(s).lower().strip() for s in v) if x in SENIORITY_LEVELS]
+
+    @field_validator("location")
+    @classmethod
+    def _loc(cls, v: str) -> str:
+        return " ".join(str(v).split())[:80]
+
+
+PROFILE_SUGGESTION_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["titles", "must_have", "exclude", "seniority", "location", "remote_ok"],
+    "properties": {
+        "titles": {"type": "array", "items": {"type": "string"}},
+        "must_have": {"type": "array", "items": {"type": "string"}},
+        "exclude": {"type": "array", "items": {"type": "string"}},
+        "seniority": {"type": "array", "items": {"type": "string", "enum": list(SENIORITY_LEVELS)}},
+        "location": {"type": "string"},
+        "remote_ok": {"type": "boolean"},
+    },
+}

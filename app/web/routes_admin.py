@@ -53,19 +53,27 @@ def source_health(s, now):
 def dashboard(request: Request):
     from app.web.routes_jobs import job_rows
 
+    from app.resume.suggest import person_profile_ids
+    from app.web.common import current_person, remember_person
+
     r = rt(request)
     now = r.clock.now()
     with session_scope(r.sm) as s:
+        person, people = current_person(request, s)
+        allowed = person_profile_ids(s, person.id) if person else None
         last = get_setting(s, "last_visit_at")
         since = dt.datetime.fromisoformat(last) if last else now - dt.timedelta(days=1)
-        top = job_rows(s, r.settings, limit=10)
-        new = [x for x in job_rows(s, r.settings, limit=200) if x["match"].created_at and x["match"].created_at >= since][:15]
+        top = job_rows(s, r.settings, limit=10, profile_ids=allowed)
+        new = [x for x in job_rows(s, r.settings, limit=200, profile_ids=allowed)
+               if x["match"].created_at and x["match"].created_at >= since][:15]
         health = source_health(s, now)
         paused = bool(get_setting(s, KILL_SWITCH_KEY, False)) or not r.settings.scraping_enabled
         set_setting(s, "last_visit_at", now.isoformat())
-    return render(request, "dashboard.html", {"title": "Dashboard", "top": top, "new": new, "since": since,
-                                              "health": health, "paused": paused,
+    resp = render(request, "dashboard.html", {"title": "Dashboard", "top": top, "new": new, "since": since,
+                                              "health": health, "paused": paused, "person": person, "people": people,
                                               "env_off": not r.settings.scraping_enabled})
+    remember_person(request, resp)
+    return resp
 
 
 @router.post("/kill-switch")
@@ -107,11 +115,13 @@ async def profile_save(request: Request):
             s.add(p)
         else:
             p.name = (f.get("name") or p.name).strip()
-        p.keywords = {"titles": _lines(f.get("titles")), "must_have": _lines(f.get("must_have")),
+        p.keywords = {"titles": [x.strip() for x in (f.get("titles") or "").splitlines() if x.strip()],
+                      "must_have": _lines(f.get("must_have")),
                       "exclude": _lines(f.get("exclude"))}
         floor = (f.get("salary_floor") or "").strip()
         age = (f.get("max_age_days") or "").strip()
-        p.filters = {"locations": _lines(f.get("locations")), "remote_ok": f.get("remote_ok") == "1",
+        p.filters = {"locations": [x.strip() for x in (f.get("locations") or "").splitlines() if x.strip()],
+                     "remote_ok": f.get("remote_ok") == "1",
                      "seniority": list(f.getlist("seniority")), "salary_floor": float(floor) if floor else None,
                      "max_age_days": int(age) if age else None, "remote_types": list(f.getlist("remote_types"))}
         p.resume_id = int(f["resume_id"]) if f.get("resume_id") else None

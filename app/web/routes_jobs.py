@@ -30,8 +30,10 @@ def _go(url: str, msg: str | None = None) -> RedirectResponse:
 
 
 def job_rows(s, settings, *, profile_id=None, status=None, q=None, remote=None, min_score=None, sort="rank",
-             include_closed=False, limit=500, since=None):
+             include_closed=False, limit=500, since=None, profile_ids=None):
     ms = list(s.scalars(select(Match).where(Match.profile_id == profile_id) if profile_id else select(Match)))
+    if profile_ids is not None:
+        ms = [m for m in ms if m.profile_id in profile_ids]
     best: dict[int, tuple[float, Match]] = {}
     for m in ms:
         if not m.passed_filters:
@@ -95,21 +97,31 @@ def _since(v: str | None):
 def jobs(request: Request, profile: str | None = None, status: str | None = None, q: str | None = None,
          remote: str | None = None, min_score: str | None = None, sort: str = "rank", since: str | None = None):
     """Query params arrive as strings: an empty filter box is ignored, never an error."""
+    from app.resume.suggest import person_profile_ids
+    from app.web.common import current_person, remember_person
+
     r = rt(request)
     pid, ms, since_dt = _int(profile), _float(min_score), _since(since)
     with session_scope(r.sm) as s:
+        person, people = current_person(request, s)
+        allowed = person_profile_ids(s, person.id) if person else None
         rows = job_rows(s, r.settings, profile_id=pid, status=status or None, q=q, remote=remote or None,
                         min_score=ms, sort=sort if sort in ("rank", "score", "posted", "company", "title") else "rank",
-                        since=since_dt)
-        profiles = list(s.scalars(select(SearchProfile).order_by(SearchProfile.temporary, SearchProfile.id)))
+                        since=since_dt, profile_ids=allowed)
+        profiles = [p for p in s.scalars(select(SearchProfile).order_by(SearchProfile.temporary, SearchProfile.id))
+                    if allowed is None or p.id in allowed]
         names = {p.id: p.name for p in profiles}
+        q_runs = select(RunLog).where(RunLog.kind == "profile").order_by(RunLog.id.desc())
         searches = [{"run": x, "profile": names.get(x.profile_id, f"profile {x.profile_id}")}
-                    for x in s.scalars(select(RunLog).where(RunLog.kind == "profile").order_by(RunLog.id.desc()).limit(8))]
+                    for x in s.scalars(q_runs.limit(40)) if allowed is None or x.profile_id in allowed][:8]
         active = next((p for p in profiles if p.id == pid), None)
-    return render(request, "jobs.html", {"title": "Jobs", "rows": rows, "profiles": profiles, "statuses": STATUSES,
+    resp = render(request, "jobs.html", {"title": "Jobs", "rows": rows, "profiles": profiles, "statuses": STATUSES,
                                          "searches": searches, "active": active, "since": since_dt,
+                                         "person": person, "people": people,
                                          "f": {"profile": pid, "status": status, "q": q or "", "remote": remote,
                                                "min_score": ms, "sort": sort, "since": since or ""}})
+    remember_person(request, resp)
+    return resp
 
 
 @router.get("/jobs/{jid}")
@@ -126,13 +138,17 @@ def job_detail(request: Request, jid: int):
                 m.status = "seen"
         links = list(s.scalars(select(JobSource).where(JobSource.job_id == jid)))
         resumes = list(s.scalars(select(Resume).where(Resume.master.is_not(None))))
+        from app.web.common import current_person
+
+        person, _ = current_person(request, s)
         drafts = list(s.scalars(select(ResumeVersion).where(ResumeVersion.job_id == jid).order_by(ResumeVersion.id.desc())))
         letters = list(s.scalars(select(CoverLetter).where(CoverLetter.job_id == jid).order_by(CoverLetter.id.desc())))
         pending = [i for i in s.scalars(select(LlmQueue).where(LlmQueue.status == "queued"))
                    if i.payload.get("job_id") == jid]
     return render(request, "job_detail.html", {"title": job.title, "job": job, "company": company, "matches": matches,
                                                "links": links, "resumes": resumes, "drafts": drafts, "letters": letters,
-                                               "pending": pending, "tones": TONES, "rank": lambda m: round(rank_value(m, r.settings), 1)})
+                                               "pending": pending, "tones": TONES, "rank": lambda m: round(rank_value(m, r.settings), 1),
+                                               "person": person})
 
 
 @router.post("/jobs/{jid}/status")

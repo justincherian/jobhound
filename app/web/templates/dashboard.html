@@ -5,8 +5,9 @@
   <div>
     <p class="eyebrow">JobHound</p>
     <h1>Dashboard</h1>
-    <p class="subtitle">Your job search, ranked against your resume.</p>
+    <p class="subtitle">{% if person %}{{ person.label }}'s job search, ranked against their resume.{% else %}Every search, ranked against each person's resume.{% endif %}</p>
   </div>
+  {% include "_people.html" %}
 </div>
 
 <form method="post" action="/kill-switch" class="hero-banner{{ ' paused' if paused }}">

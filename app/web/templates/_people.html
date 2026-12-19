@@ -1,0 +1,7 @@
+{# Person picker: everyone, or one person (a confirmed resume). #}
+{% if people and people|length > 1 %}
+<div class="segmented" role="tablist" aria-label="Person">
+  <a href="?person=all" class="{{ 'on' if not person }}">Everyone</a>
+  {% for p in people %}<a href="?person={{ p.id }}" class="{{ 'on' if person and person.id == p.id }}">{{ p.label }}</a>{% endfor %}
+</div>
+{% endif %}

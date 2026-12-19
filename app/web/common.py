@@ -29,6 +29,32 @@ def rt(request: Request):
     return request.app.state.runtime
 
 
+PERSON_COOKIE = "jh_person"
+
+
+def current_person(request: Request, s) -> tuple[Any, list[Any]]:
+    """(selected person Resume or None for everyone, all people). ?person=<id>|all wins over the cookie."""
+    from app.resume.suggest import people
+
+    everyone = people(s)
+    raw = request.query_params.get("person", request.cookies.get(PERSON_COOKIE, ""))
+    if raw and raw != "all":
+        try:
+            rid = int(raw)
+        except ValueError:
+            rid = None
+        for p in everyone:
+            if p.id == rid:
+                return p, everyone
+    return None, everyone
+
+
+def remember_person(request: Request, response) -> None:
+    raw = request.query_params.get("person")
+    if raw is not None:
+        response.set_cookie(PERSON_COOKIE, raw, max_age=365 * 86400, samesite="lax", httponly=True)
+
+
 def render(request: Request, name: str, ctx: dict[str, Any] | None = None, status_code: int = 200):
     ctx = dict(ctx or {})
     try:

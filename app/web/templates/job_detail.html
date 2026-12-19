@@ -59,7 +59,7 @@
       <h3>Tailor your resume</h3>
       {% if resumes %}
       <form method="post" action="/jobs/{{ job.id }}/tailor">
-        <label>Resume<select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+        <label>Resume<select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if (person and r.id == person.id) or (not person and r.is_default) %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
         <button class="primary">Propose tailored edits</button> <span class="faint small">may wake the GPU PC (~30 s)</span>
       </form>
       {% if drafts %}<div class="section" style="margin-top:16px">{% for d in drafts %}<div class="row small" style="margin-top:6px"><a href="/tailor/{{ d.id }}">Version {{ d.id }}</a><span class="badge {{ 'ok' if d.status == 'accepted' else '' }}">{{ d.status }}</span><span class="faint">{{ d.created_at.strftime('%b %-d %H:%M') }}</span></div>{% endfor %}</div>{% endif %}
@@ -71,7 +71,7 @@
       {% if resumes %}
       <form method="post" action="/jobs/{{ job.id }}/cover-letter">
         <div class="grid2">
-          <label>Resume<select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+          <label>Resume<select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if (person and r.id == person.id) or (not person and r.is_default) %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
           <label>Version<select name="resume_version_id"><option value="">Master</option>{% for d in drafts if d.status == 'accepted' %}<option value="{{ d.id }}">Tailored v{{ d.id }}</option>{% endfor %}</select></label>
         </div>
         <label>Notes<textarea name="notes" rows="2" placeholder="e.g. mention I relocated from Detroit"></textarea></label>

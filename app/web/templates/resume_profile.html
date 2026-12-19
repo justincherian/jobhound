@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">Job search for</p><h1>{{ resume.label }}</h1>
+    <p class="subtitle">{% if v.source == 'llm' %}Suggested from this resume. Edit anything, then save.{% elif v.source == 'saved' %}This person's saved search.{% else %}Filled in from the job titles on this resume. Edit anything, then save.{% endif %}</p></div>
+  <form method="post" action="/resumes/{{ resume.id }}/suggest" class="inline"><button>{{ ui.icon('spark') }} {{ 'Suggest again from resume' if v.source != 'saved' else 'Suggest from resume' }}</button></form>
+</div>
+<form method="post" action="/resumes/{{ resume.id }}/profile">
+  {% if v.id %}<input type="hidden" name="id" value="{{ v.id }}">{% endif %}
+  <div class="split">
+    <section>
+      <fieldset><legend>What to look for</legend><div class="form-group">
+        <label>Search name <input name="name" value="{{ v.name }}"></label>
+        <label>Job titles, one per line <textarea name="titles" rows="9">{{ v.titles|join('\n') }}</textarea></label>
+        <div class="grid2">
+          <label>Must mention (any), one per line <textarea name="must_have" rows="3">{{ v.must_have|join('\n') }}</textarea></label>
+          <label>Exclude, one per line <textarea name="exclude" rows="3">{{ v.exclude|join('\n') }}</textarea></label>
+        </div>
+      </div></fieldset>
+      <fieldset><legend>Where</legend><div class="form-group">
+        <label>Locations, one per line ("Bay Area", or a city like "Sacramento, CA") <textarea name="locations" rows="3">{{ v.locations|join('\n') }}</textarea></label>
+        <label class="check"><input type="checkbox" name="remote_ok" value="1" {% if v.remote_ok %}checked{% endif %}>US remote OK</label>
+        <label>Salary floor (applied only when a salary is listed) <input name="salary_floor" type="number" value="{{ v.salary_floor|int if v.salary_floor else '' }}"></label>
+      </div></fieldset>
+      <fieldset><legend>Seniority</legend><div class="form-group" style="padding-bottom:10px">
+        {% for lv in ['intern','junior','mid','senior','staff','principal','lead','manager','director'] %}<label class="check"><input type="checkbox" name="seniority" value="{{ lv }}" {% if lv in v.seniority %}checked{% endif %}>{{ lv|capitalize }}</label>{% endfor %}
+      </div></fieldset>
+      <div class="form-actions">
+        <button class="primary large" name="find_jobs" value="1">{{ ui.icon('search') }} Save and find jobs</button>
+        <button class="large">Save</button>
+      </div>
+    </section>
+    <aside class="sticky">
+      <div class="card">
+        <h3>Where JobHound looks</h3>
+        <p class="small muted">Searches cover the companies on your <a href="/companies">watchlist</a> (their careers pages and job boards). For a different field, add the employers this person would want, e.g. local hospitals, school districts or IT firms, by pasting their careers page.</p>
+        <a class="btn small" href="/companies">Add companies</a>
+      </div>
+      <div class="card">
+        <h3>How matching works</h3>
+        <p class="small muted">A job belongs to this search when its title contains one of the titles above. Seniority, location, salary and the exclude list then filter it; the LLM scores the rest against this person's resume.</p>
+      </div>
+    </aside>
+  </div>
+</form>
+{% endblock %}

@@ -54,7 +54,8 @@ Processor = Callable[[LlmContext, LlmQueue], Awaitable[dict[str, Any] | None]]
 PROCESSORS: dict[str, Processor] = {}
 
 
-PROCESSOR_MODULES = ("app.llm.score", "app.resume.parse", "app.resume.tailor", "app.letters.generate")
+PROCESSOR_MODULES = ("app.llm.score", "app.resume.parse", "app.resume.tailor", "app.letters.generate",
+                     "app.resume.suggest")
 
 
 def load_processors() -> None:

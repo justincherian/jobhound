@@ -260,26 +260,115 @@ def test_markdown_render():
     assert md.startswith("# Alex Example") and "## Experience" in md and "**Skills" not in md
 
 
-def test_find_jobs_creates_temporary_profile(client, sm, monkeypatch):
+def test_first_confirm_suggests_a_profile_from_the_resume(client, sm, fake_gw):
+    import json as _json
+
+    def responder(body):
+        name = (body.get("response_format") or {}).get("json_schema", {}).get("name")
+        if name == "suggest_profile":
+            return _json.dumps({"titles": ["Network Engineer", "Network Administrator", "Senior Network Engineer"],
+                                "must_have": ["Cisco"], "exclude": ["intern"], "seniority": ["mid", "senior", "bogus"],
+                                "location": "Sacramento, CA", "remote_ok": True})
+        return _responder(body)
+
+    fake_gw.responder = responder
+    _upload(client, "friend.pdf", make_pdf())
+    with session_scope(sm) as s:
+        draft = s.get(Resume, 1).draft
+    r = client.post("/resumes/1/confirm", data=master_to_form(draft), follow_redirects=False)
+    assert r.headers["location"].startswith("/resumes/1/profile")
+    page = client.get("/resumes/1/profile").text
+    assert "Network Administrator" in page and "Sacramento, CA" in page and "Suggested from this resume" in page
+    # save + find jobs runs THIS person's search
     import app.web.routes_resumes as rr
 
     started = []
 
-    async def fake_quick(r, pid):
-        started.append(pid)
+    async def fake_search(r, pids):
+        started.extend(pids)
 
-    monkeypatch.setattr(rr, "_quick_search", fake_quick)
+    rr._person_search = fake_search
+    r = client.post("/resumes/1/profile", data={"name": "Sam: job search", "titles": "Network Engineer\nEngineer, Network Operations",
+                                                "locations": "Sacramento, CA", "remote_ok": "1",
+                                                "seniority": ["mid", "senior"], "find_jobs": "1"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/jobs?person=1")
+    with session_scope(sm) as s:
+        p = s.scalars(select(SearchProfile)).one()
+        assert p.resume_id == 1 and not p.temporary
+        assert p.keywords["titles"] == ["Network Engineer", "Engineer, Network Operations"]  # commas kept
+        assert p.filters["locations"] == ["Sacramento, CA"]
+    assert started == [p.id]
+
+
+def test_suggestion_falls_back_to_resume_titles_without_llm(client, sm, fake_gw):
     _upload(client, "alex.pdf", make_pdf())
     with session_scope(sm) as s:
         draft = s.get(Resume, 1).draft
-    f = master_to_form(draft)
-    f["find_jobs"] = "1"
-    r = client.post("/resumes/1/confirm", data=f, follow_redirects=False)
-    assert r.headers["location"].startswith("/jobs?profile=")
+    fake_gw.mode = "game"
+    r = client.post("/resumes/1/confirm", data=master_to_form(draft), follow_redirects=False)
+    assert "filled in from the job titles" in r.headers["location"].replace("+", " ").replace("%20", " ")
+    page = client.get("/resumes/1/profile").text
+    assert "Perception Engineer" in page and "Brake Systems Engineer" in page
+
+
+def test_find_jobs_without_profile_goes_to_setup(client, sm):
     with session_scope(sm) as s:
-        p = s.scalars(select(SearchProfile)).one()
-        assert p.temporary and p.resume_id == 1 and "Senior Perception Engineer" in p.keywords["titles"]
-    assert started == [p.id]
+        s.add(Resume(label="x", master=normalize_master(parsed_from_fake()), is_default=False))
+    r = client.post("/resumes/1/find-jobs", follow_redirects=False)
+    assert r.headers["location"].startswith("/resumes/1/profile")
+
+
+def test_fallback_suggestion_and_schema():
+    from app.llm.schemas import ProfileSuggestion
+    from app.resume.suggest import fallback_suggestion, locations_for
+
+    f = fallback_suggestion(normalize_master(parsed_from_fake()))
+    assert f["titles"][:2] == ["Perception Engineer", "Senior Perception Engineer"] and "senior" in f["seniority"]
+    assert locations_for("Oakland, CA") == ["Bay Area"] and locations_for("Austin, TX") == ["Austin, TX"]
+    sug = ProfileSuggestion.model_validate({"titles": ["  IT  Admin ", "it admin", "x" * 99], "seniority": ["MID", "wizard"]})
+    assert sug.titles == ["IT Admin", "x" * 60] and sug.seniority == ["mid"]
+
+
+def test_people_picker_separates_jobs(client, migrated, sm):
+    from app.pipeline.dedupe import ingest
+    from app.pipeline.matching import match_profile
+    from app.models import Source
+    from app.sources.base import RawJob
+    from app.timeutil import utcnow
+
+    with session_scope(sm) as s:
+        a = Resume(label="Justin", master=normalize_master(parsed_from_fake()), is_default=True)
+        b = Resume(label="Sam", master=normalize_master(parsed_from_fake()))
+        s.add_all([a, b])
+        s.flush()
+        pa = SearchProfile(name="Perception", keywords={"titles": ["perception engineer"]}, filters={})  # unlinked = default
+        pb = SearchProfile(name="Sam: network", resume_id=b.id, keywords={"titles": ["network engineer"]}, filters={})
+        src = Source(type="greenhouse", name="g", config={})
+        s.add_all([pa, pb, src])
+        s.flush()
+        ingest(s, src, [RawJob("greenhouse", "1", "Senior Perception Engineer", "Acme", "https://a.example/1", "Oakland, CA", "x"),
+                        RawJob("greenhouse", "2", "Network Engineer", "Bolt IT", "https://b.example/2", "Oakland, CA", "y")])
+        aid, bid, pid_a, pid_b = a.id, b.id, pa.id, pb.id
+    for pid in (pid_a, pid_b):
+        match_profile(sm, migrated, __import__("app.embed.fake", fromlist=["x"]).FakeEmbedder(), pid, now=utcnow())
+    every = client.get("/jobs?person=all").text
+    assert "Senior Perception Engineer" in every and "Network Engineer" in every and "Everyone" in every
+    sam = client.get(f"/jobs?person={bid}")
+    assert "Network Engineer" in sam.text and "Senior Perception Engineer" not in sam.text
+    assert "jh_person" in sam.headers.get("set-cookie", "")
+    # the cookie remembers the person on the next visit (dashboard too)
+    assert "Senior Perception Engineer" not in client.get("/jobs").text
+    assert "Sam's job search" in client.get("/").text
+    justin = client.get(f"/jobs?person={aid}").text
+    assert "Senior Perception Engineer" in justin and ">Network Engineer<" not in justin
+
+
+def test_rename_resume(client, sm):
+    with session_scope(sm) as s:
+        s.add(Resume(label="resume_final_v3", master=normalize_master(parsed_from_fake())))
+    client.post("/resumes/1/rename", data={"label": "  Sam   Lee "})
+    with session_scope(sm) as s:
+        assert s.get(Resume, 1).label == "Sam Lee"
 
 
 # ------------------------------------------------------------------ system (CT 110)

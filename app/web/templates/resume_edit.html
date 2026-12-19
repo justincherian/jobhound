@@ -2,11 +2,13 @@
 {% import "_ui.html" as ui %}
 {% block content %}
 <div class="page-head">
-  <div><p class="eyebrow">Master resume</p><h1>{{ resume.label }} {% if resume.is_default %}<span class="badge accent" style="vertical-align:middle">default</span>{% endif %}</h1></div>
+  <div><p class="eyebrow">Master resume</p><h1>{{ resume.label }} {% if resume.is_default %}<span class="badge accent" style="vertical-align:middle">default</span>{% endif %}</h1>
+    <form method="post" action="/resumes/{{ resume.id }}/rename" class="row" style="margin-top:10px"><input name="label" value="{{ resume.label }}" style="width:auto" aria-label="Name"><button class="small">Rename</button><span class="faint small">e.g. the person's name</span></form></div>
   {% if doc %}<div class="row">
     <a class="btn" href="/resumes/{{ resume.id }}/download.docx">{{ ui.icon('doc') }} DOCX</a>
     <a class="btn" href="/resumes/{{ resume.id }}/download.pdf">PDF</a>
     <a class="btn" href="/resumes/{{ resume.id }}/download.md">Markdown</a>
+    <a class="btn" href="/resumes/{{ resume.id }}/profile">Job search settings</a>
     <form method="post" action="/resumes/{{ resume.id }}/find-jobs" class="inline"><button class="primary">{{ ui.icon('search') }} Find jobs for this resume now</button></form>
   </div>{% endif %}
 </div>

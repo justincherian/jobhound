@@ -15,7 +15,7 @@
       </div>
     </div>
     <div class="row">
-      {% if r.master %}<a class="btn small" href="/resumes/{{ r.id }}/download.docx">DOCX</a><a class="btn small" href="/resumes/{{ r.id }}/download.pdf">PDF</a><a class="btn small" href="/resumes/{{ r.id }}/download.md">MD</a>{% endif %}
+      {% if r.master %}<a class="btn small primary" href="/resumes/{{ r.id }}/profile">Job search</a><a class="btn small" href="/jobs?person={{ r.id }}">Jobs</a><a class="btn small" href="/resumes/{{ r.id }}/download.docx">DOCX</a><a class="btn small" href="/resumes/{{ r.id }}/download.pdf">PDF</a><a class="btn small" href="/resumes/{{ r.id }}/download.md">MD</a>{% endif %}
       {% if r.master and not r.is_default %}<form method="post" action="/resumes/{{ r.id }}/default" class="inline"><button class="small ghost">Make default</button></form>{% endif %}
       {{ ui.switch('/resumes/' ~ r.id ~ '/toggle', r.enabled, 'Enabled', '<input type="hidden" name="enabled" value="' ~ ('0' if r.enabled else '1') ~ '">') }}
     </div>
