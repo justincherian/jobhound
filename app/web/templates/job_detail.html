@@ -1,55 +1,88 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>{{ job.title }}</h1>
-<p><strong>{{ company.name if company else '' }}</strong> · {{ job.location_raw or 'location unknown' }} · {{ job.remote_type }}
-  {% if job.salary_min or job.salary_max %}· ${{ '{:,.0f}'.format(job.salary_min or 0) }}–{{ '{:,.0f}'.format(job.salary_max or 0) }}{% endif %}
-  {% if job.posted_at %}· posted {{ job.posted_at.strftime('%Y-%m-%d') }}{% endif %}
-  {% if job.canonical_url %}· <a href="{{ job.canonical_url|safe_href }}" rel="noopener noreferrer" target="_blank">original posting</a>{% endif %}</p>
-{% for f in job.flags or [] %}<span class="badge {{ 'bad' if f == 'suspicious_text' else 'warn' }}">{{ f.replace('_',' ') }}</span> {% endfor %}
-<div class="actions">
-  {% for s in ['saved','applied','hidden','rejected'] %}<form method="post" action="/jobs/{{ job.id }}/status" style="display:inline"><input type="hidden" name="status" value="{{ s }}"><button>{{ {'saved':'Save','applied':'Mark applied','hidden':'Hide','rejected':'Reject'}[s] }}</button></form>{% endfor %}
-  <form method="post" action="/jobs/{{ job.id }}/score" style="display:inline"><button class="primary">Score now</button></form>
-</div>
-<div class="grid2">
-<section>
-  <h2>Score</h2>
-  {% for m, p in matches %}
-  <div class="card">
-    <strong>{{ p.name if p else 'profile' }}</strong> · status {{ m.status }} · rank {{ rank(m) }}
-    · similarity {{ '%.2f'|format(m.embed_score or 0) }}
-    {% if not m.passed_filters %}<span class="badge warn">filtered: {{ (m.filter_notes or [])|join(', ') }}</span>{% endif %}
-    {% if m.llm_score is not none %}
-      <p><strong>{{ m.llm_score|int }}/100</strong> · {{ m.rationale.recommend }} · seniority {{ m.rationale.seniority_match }}</p>
-      <p><em>{{ m.rationale.one_line_pitch }}</em></p>
-      {% if m.rationale.matched_requirements %}<p>Matched:</p><ul>{% for x in m.rationale.matched_requirements %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-      {% if m.rationale.gaps %}<p>Gaps:</p><ul>{% for x in m.rationale.gaps %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-      {% if m.rationale.dealbreakers %}<p class="bad">Dealbreakers:</p><ul>{% for x in m.rationale.dealbreakers %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
-    {% else %}<p><span class="badge">not yet scored</span>{% if pending %} queued for the LLM{% endif %}</p>{% endif %}
+{% set best = (matches|map(attribute=0)|map(attribute='llm_score')|reject('none')|list) %}
+<div class="card">
+  <div class="job-hero">
+    {{ ui.score((best|max) if best else none, large=True) }}
+    <div style="flex:1;min-width:0">
+      <div class="company">{{ company.name if company else 'Unknown company' }}</div>
+      <h1>{{ job.title }}</h1>
+      <div class="facts">
+        <span>{{ ui.icon('pin') }}{{ job.location_raw or 'Location unknown' }}</span>
+        <span>{{ ui.icon('building') }}{{ job.remote_type|capitalize }}</span>
+        {% if job.salary_min or job.salary_max %}<span>{{ ui.icon('money') }}{{ ui.salary(job) }}</span>{% endif %}
+        {% if job.posted_at %}<span>{{ ui.icon('clock') }}Posted {{ job.posted_at.strftime('%b %-d, %Y') }}</span>{% endif %}
+        {% if job.canonical_url %}<span>{{ ui.icon('link') }}<a href="{{ job.canonical_url|safe_href }}" rel="noopener noreferrer" target="_blank">Original posting</a></span>{% endif %}
+      </div>
+      {% if job.flags %}<div class="chips" style="margin-top:12px">{% for f in job.flags %}<span class="badge {{ 'bad' if f == 'suspicious_text' else 'warn' }}"{% if f == 'suspicious_text' %} title="the posting contains text aimed at an AI model; it was scored anyway"{% endif %}>{{ f.replace('_',' ') }}</span>{% endfor %}</div>{% endif %}
+      <div class="actions">
+        <form method="post" action="/jobs/{{ job.id }}/score" class="inline"><button class="primary">{{ ui.icon('spark') }} Score now</button></form>
+        {% for s, lbl in [('saved','Save'),('applied','Mark applied'),('hidden','Hide'),('rejected','Reject')] %}
+        <form method="post" action="/jobs/{{ job.id }}/status" class="inline"><input type="hidden" name="status" value="{{ s }}"><button class="{{ 'danger' if s in ('hidden','rejected') }}">{{ lbl }}</button></form>
+        {% endfor %}
+      </div>
+    </div>
   </div>
-  {% else %}<p class="muted">No profile matches yet.</p>{% endfor %}
-  <h2>Tailor resume</h2>
-  {% if resumes %}
-  <form method="post" action="/jobs/{{ job.id }}/tailor">
-    <select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
-    <button class="primary">Propose tailored edits</button> <span class="muted">may wake the GPU PC (~30 s)</span>
-  </form>{% else %}<p class="muted">Upload and confirm a resume first.</p>{% endif %}
-  {% for d in drafts %}<div><a href="/tailor/{{ d.id }}">version {{ d.id }}</a> · {{ d.status }} · {{ d.created_at.strftime('%Y-%m-%d %H:%M') }}</div>{% endfor %}
-  <h2>Cover letter</h2>
-  {% if resumes %}
-  <form method="post" action="/jobs/{{ job.id }}/cover-letter">
-    <label>Resume <select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
-    <label>Tailored version (optional) <select name="resume_version_id"><option value="">master</option>{% for d in drafts if d.status == 'accepted' %}<option value="{{ d.id }}">version {{ d.id }}</option>{% endfor %}</select></label>
-    <label>Notes <textarea name="notes" rows="2" placeholder="e.g. mention I relocated from Detroit"></textarea></label>
-    <label>Tone <select name="tone">{% for t in tones %}<option>{{ t }}</option>{% endfor %}</select></label>
-    <button class="primary">Write cover letter</button>
-  </form>{% endif %}
-  {% for c in letters %}<div><a href="/letters/{{ c.id }}">letter {{ c.id }}</a> · {{ (c.meta or {}).get('author','llm') }}{% if (c.meta or {}).get('blocked') %} <span class="badge bad">failed checks</span>{% endif %}</div>{% endfor %}
-  <h2>Sources</h2>
-  <ul>{% for l in links %}<li>{% if l.source_url %}<a href="{{ l.source_url|safe_href }}" rel="noopener noreferrer" target="_blank">{{ l.source_url[:80] }}</a>{% endif %}</li>{% endfor %}</ul>
-</section>
-<section>
-  <h2>Description</h2>
-  <pre class="source">{{ job.description_text or '' }}</pre>
-</section>
+</div>
+
+<div class="split section">
+  <section class="card">
+    <h2>Description</h2>
+    <pre class="prose">{{ job.description_text or 'No description.' }}</pre>
+  </section>
+
+  <aside class="sticky">
+    {% for m, p in matches %}
+    <div class="card">
+      <div class="card-head"><h3>{{ p.name if p else 'Profile' }}</h3><span class="badge">{{ m.status }}</span></div>
+      {% if not m.passed_filters %}<p><span class="badge warn">filtered out: {{ (m.filter_notes or [])|join(', ') }}</span></p>{% endif %}
+      {% if m.llm_score is not none %}
+        <div class="row" style="margin-bottom:10px">
+          <span class="badge {{ 'ok' if m.rationale.recommend == 'apply' else ('warn' if m.rationale.recommend == 'maybe' else 'bad') }}">{{ m.rationale.recommend }}</span>
+          <span class="badge">seniority {{ m.rationale.seniority_match }}</span>
+          <span class="faint small">{{ m.llm_score|int }}/100 · rank {{ rank(m) }}</span>
+        </div>
+        {% if m.rationale.one_line_pitch %}<p class="pitch">{{ m.rationale.one_line_pitch }}</p>{% endif %}
+        {% if m.rationale.matched_requirements %}<h3>Matched</h3><ul class="clean good">{% for x in m.rationale.matched_requirements %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+        {% if m.rationale.gaps %}<h3>Gaps</h3><ul class="clean gap">{% for x in m.rationale.gaps %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+        {% if m.rationale.dealbreakers %}<h3 class="bad">Dealbreakers</h3><ul class="clean stop">{% for x in m.rationale.dealbreakers %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      {% else %}
+        <p class="muted"><span class="badge">not yet scored</span> {% if pending %}Queued for the LLM.{% else %}Press Score now.{% endif %}</p>
+      {% endif %}
+      <div class="small muted">Similarity {{ '%.2f'|format(m.embed_score or 0) }}</div>
+      <div class="meter"><i style="width: {{ ((m.embed_score or 0) * 100)|round|int }}%"></i></div>
+    </div>
+    {% else %}<div class="card"><p class="muted">No profile matches yet.</p></div>{% endfor %}
+
+    <div class="card">
+      <h3>Tailor your resume</h3>
+      {% if resumes %}
+      <form method="post" action="/jobs/{{ job.id }}/tailor">
+        <label>Resume<select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+        <button class="primary">Propose tailored edits</button> <span class="faint small">may wake the GPU PC (~30 s)</span>
+      </form>
+      {% if drafts %}<div class="section" style="margin-top:16px">{% for d in drafts %}<div class="row small" style="margin-top:6px"><a href="/tailor/{{ d.id }}">Version {{ d.id }}</a><span class="badge {{ 'ok' if d.status == 'accepted' else '' }}">{{ d.status }}</span><span class="faint">{{ d.created_at.strftime('%b %-d %H:%M') }}</span></div>{% endfor %}</div>{% endif %}
+      {% else %}<p class="muted">Upload and confirm a resume first.</p>{% endif %}
+    </div>
+
+    <div class="card">
+      <h3>Cover letter</h3>
+      {% if resumes %}
+      <form method="post" action="/jobs/{{ job.id }}/cover-letter">
+        <div class="grid2">
+          <label>Resume<select name="resume_id">{% for r in resumes %}<option value="{{ r.id }}" {% if r.is_default %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+          <label>Version<select name="resume_version_id"><option value="">Master</option>{% for d in drafts if d.status == 'accepted' %}<option value="{{ d.id }}">Tailored v{{ d.id }}</option>{% endfor %}</select></label>
+        </div>
+        <label>Notes<textarea name="notes" rows="2" placeholder="e.g. mention I relocated from Detroit"></textarea></label>
+        <label>Tone<select name="tone">{% for t in tones %}<option value="{{ t }}">{{ t|capitalize }}</option>{% endfor %}</select></label>
+        <button class="primary">Write cover letter</button>
+      </form>
+      {% for c in letters %}<div class="row small" style="margin-top:8px"><a href="/letters/{{ c.id }}">Letter {{ c.id }}</a><span class="badge">{{ (c.meta or {}).get('author','llm') }}</span>{% if (c.meta or {}).get('blocked') %}<span class="badge bad">failed checks</span>{% endif %}</div>{% endfor %}
+      {% endif %}
+    </div>
+
+    {% if links %}<div class="card tight"><h3>Found on</h3>{% for l in links %}{% if l.source_url %}<div class="small" style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="{{ l.source_url|safe_href }}" rel="noopener noreferrer" target="_blank">{{ l.source_url[:80] }}</a></div>{% endif %}{% endfor %}</div>{% endif %}
+  </aside>
 </div>
 {% endblock %}

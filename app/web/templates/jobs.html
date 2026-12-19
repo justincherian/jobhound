@@ -1,29 +1,42 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>Jobs</h1>
-<form method="get" class="filters">
-  <select name="profile"><option value="">All profiles</option>{% for p in profiles %}<option value="{{ p.id }}" {% if f.profile == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
-  <select name="status"><option value="">Open (not hidden/rejected)</option>{% for s in statuses %}<option {% if f.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
-  <select name="remote"><option value="">Any work mode</option>{% for x in ['remote','hybrid','onsite','unknown'] %}<option {% if f.remote == x %}selected{% endif %}>{{ x }}</option>{% endfor %}</select>
-  <input name="min_score" type="number" min="0" max="100" placeholder="min score" value="{{ f.min_score or '' }}">
-  <input name="q" placeholder="title or company" value="{{ f.q }}">
-  <select name="sort">{% for x in ['rank','score','posted','company','title'] %}<option {% if f.sort == x %}selected{% endif %}>{{ x }}</option>{% endfor %}</select>
-  <button>Filter</button>
+<div class="page-head">
+  <div><h1>Jobs</h1><p class="subtitle">{{ rows|length }} {{ 'match' if rows|length == 1 else 'matches' }}, best first.</p></div>
+</div>
+<form method="get" class="toolbar">
+  <label class="search" style="margin:0">{{ ui.icon('search') }}<input name="q" placeholder="Search title or company" value="{{ f.q }}" aria-label="Search"></label>
+  <select name="profile" aria-label="Profile"><option value="">All profiles</option>{% for p in profiles %}<option value="{{ p.id }}" {% if f.profile == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+  <select name="status" aria-label="Status"><option value="">Open</option>{% for s in statuses %}<option value="{{ s }}" {% if f.status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}</select>
+  <select name="remote" aria-label="Work mode"><option value="">Any mode</option>{% for x in ['remote','hybrid','onsite','unknown'] %}<option value="{{ x }}" {% if f.remote == x %}selected{% endif %}>{{ x|capitalize }}</option>{% endfor %}</select>
+  <input name="min_score" type="number" min="0" max="100" placeholder="Min score" value="{{ f.min_score if f.min_score is not none else '' }}" style="width:110px" aria-label="Minimum score">
+  <select name="sort" aria-label="Sort">{% for x, lbl in [('rank','Best match'),('score','Score'),('posted','Newest'),('company','Company'),('title','Title')] %}<option value="{{ x }}" {% if f.sort == x %}selected{% endif %}>{{ lbl }}</option>{% endfor %}</select>
+  <button class="primary">Filter</button>
 </form>
-<table class="jobs">
-  <tr><th>Score</th><th>Company</th><th>Title</th><th>Location</th><th>Mode</th><th>Salary</th><th>Posted</th><th>Status</th><th>Src</th></tr>
+
+<div class="list">
   {% for r in rows %}{% set m = r.match %}{% set j = r.job %}
-  <tr>
-    <td>{% if m.llm_score is not none %}<strong>{{ m.llm_score|int }}</strong>{% else %}<span class="badge" title="ranked by embedding similarity until the LLM scores it">not yet scored</span>{% endif %}
-        <div class="muted small">rank {{ r.rank }} · sim {{ '%.2f'|format(m.embed_score or 0) }}</div></td>
-    <td>{{ r.company.name if r.company else '' }}</td>
-    <td><a href="/jobs/{{ j.id }}">{{ j.title }}</a>
-      {% if 'suspicious_text' in (j.flags or []) %}<span class="badge bad" title="posting contains text aimed at an AI model">suspicious text</span>{% endif %}</td>
-    <td>{{ j.location_raw or '' }}</td><td>{{ j.remote_type }}</td>
-    <td>{% if j.salary_min or j.salary_max %}${{ '{:,.0f}'.format(j.salary_min or 0) }}–{{ '{:,.0f}'.format(j.salary_max or 0) }}{% else %}<span class="muted">unknown</span>{% endif %}</td>
-    <td>{{ j.posted_at.strftime('%Y-%m-%d') if j.posted_at else '' }}</td>
-    <td>{{ m.status }}</td><td>{{ r.sources }}</td>
-  </tr>
-  {% else %}<tr><td colspan="9" class="muted">No matching jobs yet.</td></tr>{% endfor %}
-</table>
+  <a class="list-row" href="/jobs/{{ j.id }}">
+    {{ ui.score(m.llm_score) }}
+    <div class="main">
+      <div class="title">{{ j.title }}</div>
+      <div class="meta">{{ r.company.name if r.company else 'Unknown company' }}{% if j.location_raw %} · {{ j.location_raw }}{% endif %}{% if j.remote_type != 'unknown' %} · {{ j.remote_type|capitalize }}{% endif %}</div>
+      <div class="chips" style="margin-top:7px">
+        {% if m.llm_score is none %}<span class="badge" title="ranked by embedding similarity until the LLM scores it">not yet scored</span>{% endif %}
+        {% if 'suspicious_text' in (j.flags or []) %}<span class="badge bad" title="the posting contains text aimed at an AI model">suspicious text</span>{% endif %}
+        {% if m.status not in ('new', 'seen') %}<span class="badge accent">{{ m.status }}</span>{% elif m.status == 'new' %}<span class="badge ok">new</span>{% endif %}
+        {% if r.sources > 1 %}<span class="badge">{{ r.sources }} sources</span>{% endif %}
+      </div>
+    </div>
+    <div class="side">
+      <div class="salary">{{ ui.salary(j) or '' }}</div>
+      <div>{{ j.posted_at.strftime('%b %-d') if j.posted_at else '' }}</div>
+      <div class="faint tiny">rank {{ r.rank }} · sim {{ '%.2f'|format(m.embed_score or 0) }}</div>
+    </div>
+    <span class="chev">{{ ui.icon('chev') }}</span>
+  </a>
+  {% else %}
+  <div class="list-empty"><div class="big">No matching jobs yet</div>Try clearing the filters, or run a profile from the Profiles page.</div>
+  {% endfor %}
+</div>
 {% endblock %}

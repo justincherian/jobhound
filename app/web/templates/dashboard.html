@@ -1,32 +1,78 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>Dashboard</h1>
-<div class="card">
-  <form method="post" action="/kill-switch" style="display:inline">
-  {% if paused %}<strong class="bad">All scraping is paused.</strong>
-    {% if env_off %}<span class="muted">(SCRAPING_ENABLED=false in the env file)</span>{% else %}<input type="hidden" name="paused" value="0"><button>Resume scraping</button>{% endif %}
-  {% else %}Scraping is on. <input type="hidden" name="paused" value="1"><button>Pause all scraping</button>{% endif %}
-  </form>
+<div class="page-head">
+  <div>
+    <p class="eyebrow">JobHound</p>
+    <h1>Dashboard</h1>
+    <p class="subtitle">Your job search, ranked against your resume.</p>
+  </div>
 </div>
+
+<form method="post" action="/kill-switch" class="hero-banner{{ ' paused' if paused }}">
+  <div class="spacer">
+    {% if paused %}
+      <div class="title bad">All scraping is paused.</div>
+      <div class="sub">{% if env_off %}SCRAPING_ENABLED=false in the env file.{% else %}No site is contacted until you resume.{% endif %}</div>
+    {% else %}
+      <div class="title">Scraping is on</div>
+      <div class="sub">Polite limits apply: one request at a time per site, daily budgets, robots.txt, 24 h cache.</div>
+    {% endif %}
+  </div>
+  {% if paused %}{% if not env_off %}<input type="hidden" name="paused" value="0"><button class="primary">{{ ui.icon('play') }} Resume scraping</button>{% endif %}
+  {% else %}<input type="hidden" name="paused" value="1"><button>{{ ui.icon('pause') }} Pause all scraping</button>{% endif %}
+</form>
+
+{% set ok_sources = health|selectattr('color', 'equalto', 'ok')|list|length %}
+{% set best = (top|map(attribute='match')|map(attribute='llm_score')|reject('none')|list) %}
+<div class="stats">
+  <a class="stat" href="/jobs"><div class="label">New since last visit</div><div class="value">{{ new|length }}</div><div class="hint">since {{ since.strftime('%b %-d, %H:%M') }} UTC</div></a>
+  <a class="stat" href="/jobs?sort=score"><div class="label">Best match</div><div class="value">{{ (best|max)|int if best else '–' }}</div><div class="hint">{{ 'LLM fit score' if best else 'not scored yet' }}</div></a>
+  <a class="stat" href="/schedules"><div class="label"><span class="dot {{ 'ok' if ok_sources == health|length and health else ('warn' if health else '') }}"></span>Sources healthy</div><div class="value">{{ ok_sources }}<span class="faint" style="font-size:20px">/{{ health|length }}</span></div><div class="hint">paused or failing sources show amber</div></a>
+  <a class="stat" href="/jobs"><div class="label">Top ranked</div><div class="value">{{ top|length }}</div><div class="hint">open jobs passing your filters</div></a>
+</div>
+
 {% include "_dropzone.html" %}
-<div class="grid2">
-<section>
-  <h2>New since last visit</h2>
-  {% for r in new %}<div><a href="/jobs/{{ r.job.id }}">{{ r.job.title }}</a> · {{ r.company.name if r.company else '' }}
-    {% if r.match.llm_score is not none %}<strong>{{ r.match.llm_score|int }}</strong>{% else %}<span class="badge">not yet scored</span>{% endif %}</div>
-  {% else %}<p class="muted">Nothing new since {{ since.strftime('%Y-%m-%d %H:%M') }} UTC.</p>{% endfor %}
-  <h2>Top ranked</h2>
-  {% for r in top %}<div><a href="/jobs/{{ r.job.id }}">{{ r.job.title }}</a> · {{ r.company.name if r.company else '' }} · rank {{ r.rank }}</div>
-  {% else %}<p class="muted">No jobs yet.</p>{% endfor %}
-</section>
-<section>
-  <h2>Source health</h2>
-  <table><tr><th>Source</th><th>Status</th><th>Last run</th></tr>
-  {% for h in health %}<tr><td>{{ h.src.name }} <span class="muted small">{{ h.src.type }}</span></td>
-    <td><span class="badge {{ h.color }}">{% if h.disabled %}disabled (blocks){% elif h.paused_until %}paused until {{ h.paused_until.strftime('%m-%d %H:%M') }} UTC{% elif not h.src.enabled %}off{% else %}{{ h.src.status }}{% endif %}</span></td>
-    <td>{{ h.src.last_run_at.strftime('%m-%d %H:%M') if h.src.last_run_at else '' }}</td></tr>
-  {% else %}<tr><td colspan="3" class="muted">No sources yet: import the seed or add companies.</td></tr>{% endfor %}
-  </table>
-</section>
+
+<div class="split section">
+  <section>
+    <div class="section-head"><h2>New since last visit</h2><a href="/jobs" class="small">All jobs</a></div>
+    <div class="list">
+      {% for r in new %}
+      <a class="list-row compact" href="/jobs/{{ r.job.id }}">
+        {{ ui.score(r.match.llm_score) }}
+        <div class="main"><div class="title">{{ r.job.title }}</div>
+          <div class="meta">{{ r.company.name if r.company else '' }}{% if r.job.location_raw %} · {{ r.job.location_raw }}{% endif %}{% if r.match.llm_score is none %} · <span class="badge">not yet scored</span>{% endif %}</div></div>
+        <span class="chev">{{ ui.icon('chev') }}</span>
+      </a>
+      {% else %}<div class="list-empty">Nothing new since {{ since.strftime('%Y-%m-%d %H:%M') }} UTC.</div>{% endfor %}
+    </div>
+
+    <div class="section-head section"><h2>Top ranked</h2><a href="/jobs?sort=rank" class="small">See more</a></div>
+    <div class="list">
+      {% for r in top %}
+      <a class="list-row compact" href="/jobs/{{ r.job.id }}">
+        {{ ui.score(r.match.llm_score) }}
+        <div class="main"><div class="title">{{ r.job.title }}</div>
+          <div class="meta">{{ r.company.name if r.company else '' }}{% if r.job.location_raw %} · {{ r.job.location_raw }}{% endif %} · rank {{ r.rank }}</div></div>
+        <span class="chev">{{ ui.icon('chev') }}</span>
+      </a>
+      {% else %}<div class="list-empty"><div class="big">No jobs yet</div>Import the seed or add companies, then run a profile.</div>{% endfor %}
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Source health</h2><a href="/schedules" class="small">Manage</a></div>
+    <div class="list">
+      {% for h in health %}
+      <div class="list-row compact">
+        <span class="dot {{ h.color }}"></span>
+        <div class="main"><div class="title">{{ h.src.name }}</div>
+          <div class="meta">{{ h.src.type.replace('_html', '') }}{% if h.src.last_run_at %} · ran {{ h.src.last_run_at.strftime('%b %-d %H:%M') }}{% endif %}</div></div>
+        <span class="badge {{ h.color }}">{% if h.disabled %}disabled (blocks){% elif h.paused_until %}paused until {{ h.paused_until.strftime('%m-%d %H:%M') }} UTC{% elif not h.src.enabled %}off{% else %}{{ h.src.status }}{% endif %}</span>
+      </div>
+      {% else %}<div class="list-empty">No sources yet: import the seed or add companies.</div>{% endfor %}
+    </div>
+  </section>
 </div>
 {% endblock %}

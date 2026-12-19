@@ -1,16 +1,20 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>Settings</h1>
-<div class="card"><h2>LLM</h2>
-  <p>Endpoint <code>{{ s.llm_base_url }}</code> · model <code>{{ s.llm_model }}</code> · key {{ 'set' if s.llm_api_key.get_secret_value() else '<strong class="bad">not set</strong>'|safe }} · timeout {{ s.llm_timeout_s|int }} s</p>
-  <p>Daily window {{ s.llm_daily_window.strftime('%H:%M') }} (change it on Schedules) · max {{ s.llm_max_calls_per_window }} calls per window, {{ s.llm_max_calls_per_click }} per click · {{ s.llm_max_auto_wakes_per_day }} automatic wake per day</p>
-  <form method="post" action="/settings/test-llm"><button>Test endpoint (health + model; doesn't wake the GPU PC)</button></form></div>
+<div class="page-head"><div><h1>Settings</h1><p class="subtitle">Values come from <code>/etc/jobhound/jobhound.env</code>; change them there and restart the service.</p></div></div>
+<div class="grid2" style="gap:20px">
+<div class="card"><div class="card-head"><h2>LLM</h2><span class="badge {{ 'ok' if s.llm_api_key.get_secret_value() else 'bad' }}">key {{ 'set' if s.llm_api_key.get_secret_value() else 'not set' }}</span></div>
+  <p class="small muted">Endpoint <code>{{ s.llm_base_url }}</code> · model <code>{{ s.llm_model }}</code> · timeout {{ s.llm_timeout_s|int }} s</p>
+  <p class="small muted">Daily window {{ s.llm_daily_window.strftime('%H:%M') }} · up to {{ s.llm_max_calls_per_window }} calls per window and {{ s.llm_max_calls_per_click }} per click · {{ s.llm_max_auto_wakes_per_day }} automatic wake a day · clicks {{ 'may' if s.llm_user_actions_in_quiet_hours else "can't" }} wake it in quiet hours</p>
+  <form method="post" action="/settings/test-llm"><button>Test endpoint</button> <span class="faint small">health + model only; doesn't wake the GPU PC</span></form></div>
 <div class="card"><h2>Scoring</h2>
-  <p>Final rank = {{ s.rank_llm_weight }} × LLM score + {{ s.rank_embed_weight }} × similarity · top {{ s.embed_top_k }} per profile plus similarity ≥ {{ s.embed_threshold }} go to the LLM · embeddings <code>{{ s.embed_model }}</code></p>
-  <p class="muted small">These come from /etc/jobhound/jobhound.env (RANK_LLM_WEIGHT, RANK_EMBED_WEIGHT, EMBED_TOP_K, EMBED_THRESHOLD).</p></div>
-<div class="card"><h2>Email digest</h2>
-  <p>{% if s.smtp_configured %}SMTP {{ s.smtp_host }}:{{ s.smtp_port }} → {{ s.smtp_to }}{% else %}Not configured (set SMTP_HOST, SMTP_FROM, SMTP_TO in the env file). In-app notifications still work.{% endif %}</p>
+  <p class="small muted">Final rank = {{ s.rank_llm_weight }} × LLM score + {{ s.rank_embed_weight }} × similarity.</p>
+  <p class="small muted">The top {{ s.embed_top_k }} per profile, plus anything with similarity ≥ {{ s.embed_threshold }}, go to the LLM. Embeddings: <code>{{ s.embed_model }}</code></p></div>
+<div class="card"><div class="card-head"><h2>Email digest</h2><span class="badge {{ 'ok' if s.smtp_configured else '' }}">{{ 'configured' if s.smtp_configured else 'off' }}</span></div>
+  <p class="small muted">{% if s.smtp_configured %}SMTP {{ s.smtp_host }}:{{ s.smtp_port }} → {{ s.smtp_to }}{% else %}Set SMTP_HOST, SMTP_FROM and SMTP_TO to turn it on. In-app notifications work either way.{% endif %}</p>
   <form method="post" action="/settings/test-email"><button {% if not s.smtp_configured %}disabled{% endif %}>Send test email</button></form></div>
 <div class="card"><h2>Scraping</h2>
-  <p>Contact in User-Agent: <code>{{ s.user_agent }}</code> · budgets per domain per day: ATS {{ s.budget_for('ats') }}, aggregators {{ s.budget_for('aggregator') }}, watchlist {{ s.budget_for('watchlist') }}</p></div>
+  <p class="small muted">User-Agent <code>{{ s.user_agent }}</code></p>
+  <p class="small muted">Daily budget per domain: ATS {{ s.budget_for('ats') }} · aggregators {{ s.budget_for('aggregator') }} · careers pages {{ s.budget_for('watchlist') }}</p></div>
+</div>
 {% endblock %}

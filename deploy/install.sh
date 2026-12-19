@@ -86,7 +86,7 @@ systemctl enable jobhound.service >/dev/null
 if [ "$START" -eq 1 ]; then
   systemctl restart jobhound.service
   for _ in $(seq 1 30); do
-    if curl -fsS -o /dev/null http://127.0.0.1:8085/health; then break; fi
+    if curl -fsS -o /dev/null http://127.0.0.1:8085/health 2>/dev/null; then break; fi
     sleep 1
   done
   curl -fsS http://127.0.0.1:8085/health >/dev/null || die "service did not come up: journalctl -u jobhound -n 50"

@@ -1,20 +1,38 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>{{ resume.label }} {% if resume.is_default %}<span class="badge ok">default</span>{% endif %}</h1>
-{% if not doc %}<p><a href="/resumes/{{ resume.id }}/review">Review and confirm the parse first.</a></p>{% else %}
-<p>Download: <a href="/resumes/{{ resume.id }}/download.docx">DOCX</a> · <a href="/resumes/{{ resume.id }}/download.pdf">PDF</a> · <a href="/resumes/{{ resume.id }}/download.md">Markdown</a>
-  <form method="post" action="/resumes/{{ resume.id }}/find-jobs" style="display:inline"><button>Find jobs for this resume now</button></form></p>
-<form method="post" action="/resumes/{{ resume.id }}/save">
-  {% include "_resume_form.html" %}
-  <p><button class="primary">Save master</button> <span class="muted">The previous master is kept in the history below.</span></p>
-</form>
+<div class="page-head">
+  <div><p class="eyebrow">Master resume</p><h1>{{ resume.label }} {% if resume.is_default %}<span class="badge accent" style="vertical-align:middle">default</span>{% endif %}</h1></div>
+  {% if doc %}<div class="row">
+    <a class="btn" href="/resumes/{{ resume.id }}/download.docx">{{ ui.icon('doc') }} DOCX</a>
+    <a class="btn" href="/resumes/{{ resume.id }}/download.pdf">PDF</a>
+    <a class="btn" href="/resumes/{{ resume.id }}/download.md">Markdown</a>
+    <form method="post" action="/resumes/{{ resume.id }}/find-jobs" class="inline"><button class="primary">{{ ui.icon('search') }} Find jobs for this resume now</button></form>
+  </div>{% endif %}
+</div>
+{% if not doc %}<div class="card"><p><a href="/resumes/{{ resume.id }}/review">Review and confirm the parse first.</a></p></div>{% else %}
+<div class="split">
+  <section>
+    <form method="post" action="/resumes/{{ resume.id }}/save">
+      {% include "_resume_form.html" %}
+      <div class="form-actions"><button class="primary large">Save master</button><span class="faint small">The previous master is kept in Versions.</span></div>
+    </form>
+  </section>
+  <aside class="sticky">
+    <div class="card flush">
+      <div style="padding:18px 20px 6px"><h3>Versions</h3></div>
+      <div class="list" style="box-shadow:none;border-radius:0">
+      {% for v in versions %}
+        <div class="list-row compact">
+          <div class="main"><div class="title">v{{ v.id }} <span class="badge {{ 'ok' if v.status == 'accepted' else '' }}">{{ v.status.replace('_',' ') }}</span></div>
+            <div class="meta">{{ v.created_at.strftime('%b %-d, %H:%M') }} UTC{% if v.job_id %} · <a href="/jobs/{{ v.job_id }}">job {{ v.job_id }}</a>{% endif %}</div></div>
+          <a class="btn small" href="/resumes/{{ resume.id }}/download.docx?version={{ v.id }}">DOCX</a>
+          {% if v.status == 'master_history' %}<form method="post" action="/resumes/{{ resume.id }}/restore/{{ v.id }}" class="inline"><button class="small ghost">Restore</button></form>{% endif %}
+        </div>
+      {% else %}<div class="list-empty small">No versions yet.</div>{% endfor %}
+      </div>
+    </div>
+  </aside>
+</div>
 {% endif %}
-<h2>Versions</h2>
-<table><tr><th>#</th><th>Kind</th><th>Job</th><th>Created</th><th></th></tr>
-{% for v in versions %}
-  <tr><td>{{ v.id }}</td><td>{{ v.status }}</td><td>{% if v.job_id %}<a href="/jobs/{{ v.job_id }}">job {{ v.job_id }}</a>{% endif %}</td><td>{{ v.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
-  <td><a href="/resumes/{{ resume.id }}/download.docx?version={{ v.id }}">DOCX</a> · <a href="/resumes/{{ resume.id }}/download.pdf?version={{ v.id }}">PDF</a> · <a href="/resumes/{{ resume.id }}/download.md?version={{ v.id }}">MD</a>
-  {% if v.status == 'master_history' %}<form method="post" action="/resumes/{{ resume.id }}/restore/{{ v.id }}" style="display:inline"><button>restore</button></form>{% endif %}</td></tr>
-{% else %}<tr><td colspan="5" class="muted">No versions yet.</td></tr>{% endfor %}
-</table>
 {% endblock %}

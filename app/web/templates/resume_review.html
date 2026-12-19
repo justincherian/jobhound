@@ -1,24 +1,26 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>Review parse: {{ resume.label }}</h1>
+<div class="page-head"><div><p class="eyebrow">Review parse</p><h1>{{ resume.label }}</h1>
+  <p class="subtitle">Check every field against the original. Nothing is saved as master until you confirm.</p></div></div>
 {% if not doc %}
-  <div class="card">
-    <p>The parse hasn't run yet (the LLM may be unavailable, or it's queued for the daily window).</p>
-    <form method="post" action="/resumes/{{ resume.id }}/parse"><button class="primary">Parse now (may wake the GPU PC, ~30 s)</button></form>
-  </div>
+  <div class="hero-banner"><div class="spacer"><div class="title">The parse hasn't run yet</div>
+    <div class="sub">The LLM may be unavailable, or the parse is queued for the daily window.</div></div>
+    <form method="post" action="/resumes/{{ resume.id }}/parse" class="inline"><button class="primary">{{ ui.icon('spark') }} Parse now</button></form></div>
 {% endif %}
 {% if warnings %}
-  <div class="card warnbox"><strong>Check these:</strong> numbers in the parse that don't appear in the extracted text:
-    {% for w in warnings %}<span class="badge bad">{{ w.token }}</span>{% endfor %}</div>
+  <div class="card warnbox"><strong>Check these:</strong> numbers in the parse that don't appear in the extracted text.
+    <div class="chips" style="margin-top:8px">{% for w in warnings %}<span class="badge bad">{{ w.token }}</span>{% endfor %}</div></div>
 {% endif %}
-<div class="grid2 review">
-  <section><h2>Original text</h2><pre class="source">{{ resume.source_text or '(scanned PDF: parsed from page images)' }}</pre></section>
-  <section><h2>Parsed fields (editable)</h2>
+<div class="split-rev">
+  <section class="card sticky"><h2>Original text</h2><pre class="source">{{ resume.source_text or '(scanned PDF: parsed from page images)' }}</pre></section>
+  <section><h2>Parsed fields</h2>
     <form method="post" action="/resumes/{{ resume.id }}/confirm">
       {% include "_resume_form.html" %}
-      <label><input type="checkbox" name="find_jobs" value="1"> Find jobs for this resume now</label>
-      <p><button class="primary" {% if not doc %}disabled{% endif %}>Confirm as master</button>
-         <span class="muted">Nothing is saved as master until you confirm.</span></p>
+      <div class="form-actions">
+        <button class="primary large" {% if not doc %}disabled{% endif %}>{{ ui.icon('check') }} Confirm as master</button>
+        <label class="check" style="margin:0"><input type="checkbox" name="find_jobs" value="1">Find jobs for this resume now</label>
+      </div>
     </form>
   </section>
 </div>

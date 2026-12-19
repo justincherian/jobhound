@@ -1,8 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Notifications</h1>
-<table><tr><th>When (UTC)</th><th>Kind</th><th>Details</th></tr>
-{% for n in items %}<tr><td>{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ n.kind.replace('_',' ') }}</td>
-  <td>{% for k, v in (n.payload or {}).items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
-{% else %}<tr><td colspan="3" class="muted">Nothing yet.</td></tr>{% endfor %}</table>
+<div class="page-head"><div><h1>Notifications</h1></div></div>
+<div class="list">
+{% for n in items %}
+  <div class="list-row compact">
+    <span class="dot {{ 'bad' if n.kind == 'source_disabled' else ('warn' if n.kind == 'domain_paused' else 'ok') }}"></span>
+    <div class="main"><div class="title">{{ {'new_jobs':'New jobs found','digest':'Daily digest','domain_paused':'Site paused after blocks','source_disabled':'Source disabled after repeated blocks'}.get(n.kind, n.kind.replace('_',' ')) }}</div>
+      <div class="meta">{% for k, v in (n.payload or {}).items() %}{{ k.replace('_',' ') }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</div></div>
+    <span class="faint small">{{ n.created_at.strftime('%b %-d, %H:%M') }}</span>
+  </div>
+{% else %}<div class="list-empty">Nothing yet.</div>{% endfor %}
+</div>
 {% endblock %}

@@ -1,31 +1,54 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>Tailored resume {% if job %}for {{ job.title }}{% endif %}</h1>
-<p>Version {{ v.id }} · <strong>{{ v.status }}</strong>{% if job %} · <a href="/jobs/{{ job.id }}">back to job</a>{% endif %}</p>
+<div class="page-head">
+  <div><p class="eyebrow">Tailored resume · version {{ v.id }}</p><h1>{{ job.title if job else 'Tailored resume' }}</h1>
+    <p class="subtitle">{% if v.status == 'draft' %}Pick the edits you want. Red ones add facts your master resume doesn't have, so they can't be accepted.{% else %}Saved as a tailored version. Your master resume is unchanged.{% endif %}</p></div>
+  <div class="row"><span class="badge {{ 'ok' if v.status == 'accepted' else 'accent' }}">{{ v.status }}</span>{% if job %}<a class="btn" href="/jobs/{{ job.id }}">Back to job</a>{% endif %}</div>
+</div>
+<div class="split">
+<section>
 {% if v.status == 'draft' %}
-<p class="muted">Tick the changes you want. Changes marked red add facts that aren't in your master resume and can't be accepted.</p>
 <form method="post" action="/tailor/{{ v.id }}/accept">
 {% for c in changes %}{% set i = loop.index0 %}
-  <div class="card {{ 'blocked' if c.blocked else 'ok-change' }}">
-    <label><input type="checkbox" name="change" value="{{ i }}" {% if c.blocked %}disabled{% else %}checked{% endif %}>
-      <strong>{{ c.type.replace('_',' ') }}</strong> {% if c.source_bullet_id %}<code>{{ c.source_bullet_id }}</code>{% endif %}{% if c.role_id %} <code>{{ c.role_id }}</code>{% endif %}{% if c.category %} {{ c.category }}{% endif %}</label>
-    {% if c.type in ['rephrase_bullet','summary_rewrite'] %}
-      <div class="diff-del">{{ c.original }}</div><div class="diff-add">{{ c.text }}</div>
+  <div class="change{{ ' blocked' if c.blocked }}">
+    <div class="change-head">
+      <label class="check"><input type="checkbox" name="change" value="{{ i }}" {% if c.blocked %}disabled{% else %}checked{% endif %}>{{ c.type.replace('_',' ')|capitalize }}</label>
+      {% if c.source_bullet_id %}<code>{{ c.source_bullet_id }}</code>{% endif %}{% if c.role_id %}<code>{{ c.role_id }}</code>{% endif %}{% if c.category %}<span class="badge">{{ c.category }}</span>{% endif %}
+      {% if c.blocked %}<span class="badge bad">blocked</span>{% endif %}
+    </div>
+    <div class="diff">
+    {% if c.type in ['rephrase_bullet','summary_rewrite'] %}<div class="diff-del">{{ c.original }}</div><div class="diff-add">{{ c.text }}</div>
     {% elif c.type == 'drop_bullet' %}<div class="diff-del">{{ c.original }}</div>
     {% elif c.type == 'reorder_skills' %}<div class="diff-del">{{ c.original }}</div><div class="diff-add">{{ c['items']|join(', ') }}</div>
-    {% elif c.type == 'reorder_bullets' %}<div>{{ c.original }} → {{ c.order|join(', ') }}</div>{% endif %}
-    {% if c.reason %}<div class="muted small">{{ c.reason }}</div>{% endif %}
-    {% for iss in c.issues %}<span class="badge bad">{{ iss.kind.replace('_',' ') }}: {{ iss.token }}</span> {% endfor %}
+    {% elif c.type == 'reorder_bullets' %}<div class="muted small">{{ c.original }} → {{ c.order|join(', ') }}</div>{% endif %}
+    </div>
+    {% if c.reason %}<div class="reason">{{ c.reason }}</div>{% endif %}
+    {% if c.issues %}<div class="chips issues">{% for iss in c.issues %}<span class="badge bad">{{ iss.kind.replace('_',' ') }}: {{ iss.token }}</span>{% endfor %}</div>{% endif %}
   </div>
-{% else %}<p class="muted">No changes proposed.</p>{% endfor %}
-  <button class="primary">Accept selected</button> <span class="muted">Creates a tailored version; the master stays unchanged.</span>
+{% else %}<div class="card empty"><div class="big">No changes proposed</div>Your resume already fits this posting as written.</div>{% endfor %}
+  <div class="form-actions"><button class="primary large">{{ ui.icon('check') }} Accept selected</button><span class="faint small">Creates a tailored version; the master stays unchanged.</span></div>
 </form>
 {% else %}
-<p>Download: <a href="/resumes/{{ v.resume_id }}/download.docx?version={{ v.id }}">DOCX</a> · <a href="/resumes/{{ v.resume_id }}/download.pdf?version={{ v.id }}">PDF</a> · <a href="/resumes/{{ v.resume_id }}/download.md?version={{ v.id }}">Markdown</a></p>
-{% if v.status == 'accepted' %}<form method="post" action="/tailor/{{ v.id }}/apply-to-master"><button>Apply to master</button> <span class="muted">Only if you want these edits in your master resume too.</span></form>{% endif %}
+<div class="card">
+  <h2>Download</h2>
+  <div class="row">
+    <a class="btn primary" href="/resumes/{{ v.resume_id }}/download.docx?version={{ v.id }}">{{ ui.icon('doc') }} DOCX</a>
+    <a class="btn" href="/resumes/{{ v.resume_id }}/download.pdf?version={{ v.id }}">PDF</a>
+    <a class="btn" href="/resumes/{{ v.resume_id }}/download.md?version={{ v.id }}">Markdown</a>
+  </div>
+  {% if v.status == 'accepted' %}<hr class="divider" style="height:1px;border:0;background:var(--line);margin:18px 0">
+  <form method="post" action="/tailor/{{ v.id }}/apply-to-master" class="row"><button>Apply to master</button><span class="faint small">Only if you want these edits in your master resume too.</span></form>{% endif %}
+</div>
 {% endif %}
-<div class="card"><h2>Keyword coverage (informational)</h2>
-  <p>Found: {% for k in coverage.found %}<span class="badge ok">{{ k }}</span> {% else %}<span class="muted">none</span>{% endfor %}</p>
-  <p>Missing: {% for k in coverage.missing %}<span class="badge">{{ k }}</span> {% else %}<span class="muted">none</span>{% endfor %}</p>
-  <p class="muted small">JobHound never adds missing keywords for you.</p></div>
+</section>
+<aside class="sticky">
+  <div class="card"><h3>Keyword coverage (informational)</h3>
+    <p class="small muted" style="margin:0 0 8px">Found</p>
+    <div class="chips">{% for k in coverage.found %}<span class="badge ok">{{ k }}</span>{% else %}<span class="faint small">none</span>{% endfor %}</div>
+    <p class="small muted" style="margin:14px 0 8px">Missing</p>
+    <div class="chips">{% for k in coverage.missing %}<span class="badge">{{ k }}</span>{% else %}<span class="faint small">none</span>{% endfor %}</div>
+    <p class="faint tiny" style="margin:14px 0 0">JobHound never adds missing keywords for you.</p></div>
+</aside>
+</div>
 {% endblock %}

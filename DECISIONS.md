@@ -192,3 +192,21 @@ Known tradeoff: the allowlist makes tailoring stricter. A rephrase that uses a w
 - **Captcha false positive (D4 step 0, 2026-12-19):** detect-ats flagged a 36 KB careers page (www.figure.ai/careers, 200) as a captcha block, most likely a reCAPTCHA-protected form on an otherwise normal page. This was diagnosed from fetch_log metadata only; the page wasn't read. Now strong challenge markers (`cf-challenge`, `px-captcha`, "verify you are human", "unusual traffic", `challenge-platform`, `captcha-delivery`, "are you a robot", "access denied") always count, while the bare word "captcha" counts only on a page with < 2500 visible characters (real challenge pages are tiny). Tests cover both.
 
 - **Quiet hours and clicks (Justin, 2026-12-19, chosen over moving Fri/Sat quiet hours to 02:00):** actions the user clicks (`origin=user`: parse, score now, tailor, cover letter) may wake Ryzenous during 00:00–05:30. Automatic work (`origin=auto`, the daily window) still never runs then: blocked in `drain()`, `policy.decide()` and `Gateway.chat()`, whose `origin` defaults to `auto`. The setting `LLM_USER_ACTIONS_IN_QUIET_HOURS` (default true) turns the click override off. The gateway (CT 104) got `192.168.8.229` added to `NIGHT_WAKE_ALLOWED`, which is safe because JobHound never sends automatic work at night.
+
+## UI redesign (Justin, 2026-12-19: "way nicer and appealing to the eye, Apple level quality")
+- **New design system** in `static/style.css`, no build step:
+  - system San Francisco font stack and type scale (34/21/15 px, tight tracking)
+  - neutral surfaces (`#f5f5f7` / white), one accent blue, soft shadows, 16–22 px radii
+  - frosted sticky top bar with a pill-shaped active tab, pill buttons, iOS-style switches and grouped forms
+  - automatic dark mode (`prefers-color-scheme`); responsive down to phone width
+- **Shared macros** (`templates/_ui.html`): inline stroke icons, a conic-gradient score ring (green ≥ 80, blue ≥ 65, amber below; "new" when unscored), switch, salary formatting.
+- **Every page reworked:**
+  - Dashboard: status banner with the kill switch, 4 stat tiles, dropzone, list cards
+  - Jobs: search-first toolbar, list rows with score rings, badges and a salary column
+  - Job detail: hero with facts and actions; readable description; sticky side column with score breakdown (matched/gaps/dealbreakers), tailor, cover letter and sources
+  - Resumes: list rows with switches; side-by-side review; grouped form sections with "Add another" rows
+  - Tailor: change cards with green/red edges, strike-through/added diffs, a sticky keyword-coverage card
+  - Letter editor, Profiles (collapsible edit), Companies, Schedules & Sources (stat tiles, sources with budget meters, runs, fetch log), Settings, Notifications
+
+  Behavior, routes and form fields are unchanged; all tests pass.
+- **Not visually verified from CT 102:** a headless Chromium assembled in scratch (Playwright + `apt-get download`ed libraries, no system install) rendered the dashboard once, then crashed or hung on other pages. That's an environment limitation; Justin reviews in his own browser on CT 110.

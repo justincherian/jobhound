@@ -1,18 +1,25 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<h1>Resumes</h1>
+<div class="page-head"><div><h1>Resumes</h1><p class="subtitle">Your master resume is the source of truth. Tailored versions never change it unless you say so.</p></div></div>
 {% include "_dropzone.html" %}
-<table>
-  <tr><th>Label</th><th>Status</th><th>Type</th><th>Default</th><th>Enabled</th><th></th></tr>
+<div class="section list">
   {% for r in resumes %}
-  <tr>
-    <td><a href="/resumes/{{ r.id }}{% if r.status != 'confirmed' %}/review{% endif %}">{{ r.label }}</a></td>
-    <td>{% if r.status == 'confirmed' %}<span class="badge ok">confirmed</span>{% elif r.draft %}<span class="badge warn">review parse</span>{% else %}<span class="badge">waiting for parse</span>{% endif %}</td>
-    <td>{{ r.file_kind or '' }}</td>
-    <td>{% if r.is_default %}★{% elif r.master %}<form method="post" action="/resumes/{{ r.id }}/default"><button>make default</button></form>{% endif %}</td>
-    <td><form method="post" action="/resumes/{{ r.id }}/toggle"><input type="hidden" name="enabled" value="{{ '0' if r.enabled else '1' }}"><button>{{ 'on' if r.enabled else 'off' }}</button></form></td>
-    <td>{% if r.master %}<a href="/resumes/{{ r.id }}/download.docx">DOCX</a> · <a href="/resumes/{{ r.id }}/download.pdf">PDF</a> · <a href="/resumes/{{ r.id }}/download.md">MD</a>{% endif %}</td>
-  </tr>
-  {% else %}<tr><td colspan="6" class="muted">No resumes yet.</td></tr>{% endfor %}
-</table>
+  <div class="list-row">
+    <div class="score none" style="--p:0"><span>{{ (r.file_kind or 'doc')|upper }}</span></div>
+    <div class="main">
+      <div class="title"><a href="/resumes/{{ r.id }}{% if r.status != 'confirmed' %}/review{% endif %}" style="color:inherit">{{ r.label }}</a>{% if r.is_default %} <span class="badge accent">default</span>{% endif %}</div>
+      <div class="meta">
+        {% if r.status == 'confirmed' %}<span class="badge ok">confirmed</span>{% elif r.draft %}<span class="badge warn">review parse</span>{% else %}<span class="badge">waiting for parse</span>{% endif %}
+        · added {{ r.created_at.strftime('%b %-d, %Y') }}
+      </div>
+    </div>
+    <div class="row">
+      {% if r.master %}<a class="btn small" href="/resumes/{{ r.id }}/download.docx">DOCX</a><a class="btn small" href="/resumes/{{ r.id }}/download.pdf">PDF</a><a class="btn small" href="/resumes/{{ r.id }}/download.md">MD</a>{% endif %}
+      {% if r.master and not r.is_default %}<form method="post" action="/resumes/{{ r.id }}/default" class="inline"><button class="small ghost">Make default</button></form>{% endif %}
+      {{ ui.switch('/resumes/' ~ r.id ~ '/toggle', r.enabled, 'Enabled', '<input type="hidden" name="enabled" value="' ~ ('0' if r.enabled else '1') ~ '">') }}
+    </div>
+  </div>
+  {% else %}<div class="list-empty"><div class="big">No resumes yet</div>Drop one above to get started.</div>{% endfor %}
+</div>
 {% endblock %}
