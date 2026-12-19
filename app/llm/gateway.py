@@ -135,9 +135,10 @@ class Gateway:
 
     async def chat(self, messages: list[dict[str, Any]], *, schema_name: str | None = None,
                    schema: dict[str, Any] | None = None, temperature: float = 0.2,
-                   max_tokens: int | None = None) -> ChatResult:
-        # Single choke point: no JobHound LLM request ever leaves during quiet hours (00:00-05:30).
-        if self._quiet_now():
+                   max_tokens: int | None = None, origin: str = "auto") -> ChatResult:
+        # Single choke point: no automatic JobHound LLM request ever leaves during quiet hours (00:00-05:30);
+        # a click (origin="user") may, if LLM_USER_ACTIONS_IN_QUIET_HOURS (default true).
+        if self._quiet_now() and (origin != "user" or not self.settings.llm_user_actions_in_quiet_hours):
             raise GatewayUnavailable("quiet_hours")
         model = await self.model_id()
         payload: dict[str, Any] = {

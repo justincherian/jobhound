@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     llm_max_calls_per_window: int = Field(60, ge=1, le=60)
     llm_max_auto_wakes_per_day: int = Field(1, ge=0, le=1)  # SPEC §14: at most one automatic wake a day
     llm_max_calls_per_click: int = Field(60, ge=1, le=200)
+    # Justin, 2026-12-19: things you click (parse, score now, tailor, cover letter) may wake Ryzenous
+    # during quiet hours. Automatic work (the daily window) never runs in quiet hours, whatever this says.
+    llm_user_actions_in_quiet_hours: bool = True
 
     # --- scraping (§4) ---
     scraping_enabled: bool = True

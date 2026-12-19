@@ -120,11 +120,33 @@ async def test_quiet_hours_nothing_sent(migrated, sm, mock):
     g = Gateway(migrated, clock=clock)
     pid = _seed(sm, 2)
     match_profile(sm, migrated, FakeEmbedder(), pid, now=clock.now())
-    for origin in ("auto", "user"):
-        res = await drain(migrated, sm, g, clock, origin=origin)
-        assert res.status == "quiet_hours"
-    assert gw.chat_calls == 0 and gw.health_calls == 0  # nothing at all sent
+    res = await drain(migrated, sm, g, clock, origin="auto")
+    assert res.status == "quiet_hours"
+    assert gw.chat_calls == 0 and gw.health_calls == 0  # automatic work: nothing at all sent
     assert len(mock.calls) == 0
+    # with the click override turned off, a click sends nothing either
+    off = migrated.model_copy(update={"llm_user_actions_in_quiet_hours": False})
+    g2 = Gateway(off, clock=clock)
+    res = await drain(off, sm, g2, clock, origin="user")
+    assert res.status == "quiet_hours" and len(mock.calls) == 0
+    await g.aclose()
+    await g2.aclose()
+
+
+async def test_quiet_hours_click_may_wake_by_default(migrated, sm, mock):
+    """Justin, 2026-12-19: clicks may wake Ryzenous in quiet hours; automatic work never."""
+    from app.fetch.clock import FakeClock
+
+    clock = FakeClock(QUIET)
+    gw = FakeGateway(clock).install(mock)
+    gw.quiet_hours = True
+    gw.host_awake = gw.model_up = False
+    g = Gateway(migrated, clock=clock)
+    pid = _seed(sm, 2)
+    match_profile(sm, migrated, FakeEmbedder(), pid, now=clock.now())
+    res = await drain(migrated, sm, g, clock, origin="user")
+    assert res.status == "ok" and res.processed == 2 and res.woke is True
+    assert all(p.get("tools") is None for p in gw.payloads)
     await g.aclose()
 
 
@@ -132,7 +154,7 @@ async def test_gateway_reports_quiet_hours(migrated, sm, clock, fake_gw, gateway
     pid = _seed(sm, 2)
     match_profile(sm, migrated, FakeEmbedder(), pid, now=clock.now())
     fake_gw.quiet_hours = True
-    res = await drain(migrated, sm, gateway, clock, origin="user")
+    res = await drain(migrated, sm, gateway, clock, origin="auto")
     assert res.status == "quiet_hours" and fake_gw.chat_calls == 0
 
 

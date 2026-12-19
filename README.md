@@ -55,7 +55,7 @@ curl -s 127.0.0.1:8085/health # in another shell: {"status":"ok",...}
 | `app/notify/` | In-app notifications, SMTP digest (off until configured) |
 | `app/scheduler.py` | Schedules with minimum intervals and quiet-hours rules |
 
-**Guardrails worth knowing:** JobHound's LLM calls never carry tools. Scraped text is wrapped as data and checked for injection (`suspicious_text`). LLM work happens only in the daily window or when you click, never 00:00–05:30, with at most one automatic GPU wake a day. Tailored bullets must cite their source bullet. Any number, name, tool or word that isn't in your master resume is shown red and can't be accepted.
+**Guardrails worth knowing:** JobHound's LLM calls never carry tools. Scraped text is wrapped as data and checked for injection (`suspicious_text`). LLM work happens only in the daily window or when you click; automatic work never runs 00:00–05:30 (clicks may), with at most one automatic GPU wake a day. Tailored bullets must cite their source bullet. Any number, name, tool or word that isn't in your master resume is shown red and can't be accepted.
 
 ## Configuration
 
@@ -73,6 +73,7 @@ All settings come from the environment: `/etc/jobhound/jobhound.env` in the CT (
 | `LLM_DAILY_WINDOW` | `07:20` | 05:30–23:00 only |
 | `LLM_MAX_CALLS_PER_WINDOW` / `LLM_MAX_CALLS_PER_CLICK` | `60` / `60` | hard caps (1–60 / 1–200) |
 | `LLM_MAX_AUTO_WAKES_PER_DAY` | `1` | 0 or 1 |
+| `LLM_USER_ACTIONS_IN_QUIET_HOURS` | `true` | clicks may wake the GPU PC 00:00–05:30; automatic work never does |
 | `SCRAPING_ENABLED` | `true` | global kill switch (the UI has one too) |
 | `BUDGET_ATS_PER_DAY`, `BUDGET_AGGREGATOR_PER_DAY`, `BUDGET_WATCHLIST_PER_DAY`, `GLOBAL_CONCURRENCY`, `CACHE_TTL_HOURS` | §4 limits | may only be **lowered** (a higher value fails startup) |
 | `EMBED_MODEL`, `EMBED_TOP_K`, `EMBED_THRESHOLD` | bge-small, 40, 0.55 | |

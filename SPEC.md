@@ -42,7 +42,7 @@ Use plan mode for P0 and for §15, and keep a task list per phase. If anything i
 ### How the wake gateway behaves (design around it)
 - **Ryzenous sleeps** after 30 min of inactivity. The first request wakes it with Wake-on-LAN: the model answers ~15 s later, with ~30 s total to the first reply. Use client timeouts of **≥ 300 s**.
 - **Game mode:** while Justin is gaming, the model is stopped and the gateway answers **503 at once**. That isn't an error: defer the work and retry later.
-- **Quiet hours 00:00-05:30:** only Open WebUI and Hermes may wake Ryzenous. JobHound gets 503 then. **Never schedule LLM work in quiet hours.**
+- **Quiet hours 00:00-05:30:** only Open WebUI and Hermes may wake Ryzenous. JobHound gets 503 then. **Never schedule LLM work in quiet hours.** *(Amended 2026-12-19, Justin: actions JobHound's user clicks (parse, score now, tailor, cover letter) may wake Ryzenous in quiet hours; the gateway allows night wakes from `.229`. Automatic work still never runs in quiet hours. Setting `LLM_USER_ACTIONS_IN_QUIET_HOURS`, default true.)*
 - **`GET http://192.168.8.214:8080/_gw/health` never wakes Ryzenous.** It returns `model_up`, `host_awake`, `quiet_hours`, `reported_mode` (`ai`|`game`) and wake stats. Check it before deciding to send work.
 - `GET /v1/models` is served from cache while the model is down (no wake). Use it to read the model id at startup.
 - **Every wake keeps Ryzenous up ~30 min** and costs power. A 2-hourly agent job once kept it awake all day (srt3-docs doc 12). So **batch all LLM work into one daily window** (§9) plus explicit user actions; never poll, trickle or retry in a loop.

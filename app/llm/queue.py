@@ -105,7 +105,7 @@ async def call_json(ctx: LlmContext, *, kind: str, prompt_name: str, messages: l
         if ctx.calls >= ctx.max_calls:
             raise CallBudgetSpent()
         res = await ctx.gateway.chat(messages, schema_name=prompt_name, schema=schema, temperature=temperature,
-                                     max_tokens=max_tokens)
+                                     max_tokens=max_tokens, origin=ctx.origin)
         ctx.calls += 1
         ctx.tokens_in += res.tokens_in
         ctx.tokens_out += res.tokens_out
@@ -127,7 +127,7 @@ async def call_text(ctx: LlmContext, *, kind: str, prompt_name: str, messages: l
     phash = prompt_hash(*(json.dumps(m, sort_keys=True) for m in messages))
     if ctx.calls >= ctx.max_calls:
         raise CallBudgetSpent()
-    res = await ctx.gateway.chat(messages, temperature=temperature, max_tokens=max_tokens)
+    res = await ctx.gateway.chat(messages, temperature=temperature, max_tokens=max_tokens, origin=ctx.origin)
     ctx.calls += 1
     ctx.tokens_in += res.tokens_in
     ctx.tokens_out += res.tokens_out
@@ -168,8 +168,8 @@ async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway,
     now = clock.now()
     cap = settings.llm_max_calls_per_window if origin == "auto" else settings.llm_max_calls_per_click
     max_calls = cap if max_calls is None else min(max_calls, cap)
-    # local quiet hours: send nothing at all (not even the health check)
-    if policy.local_quiet_now(settings, now):
+    # local quiet hours: automatic work sends nothing at all (not even the health check)
+    if policy.local_quiet_now(settings, now) and policy.quiet_blocks(settings, origin):
         return DrainResult("quiet_hours", policy.MESSAGES["quiet_hours"], remaining=queued_count(sm))
     with session_scope(sm) as s:
         q = select(LlmQueue.id).where(LlmQueue.status == "queued").order_by(LlmQueue.id)
@@ -189,7 +189,8 @@ async def drain(settings: Settings, sm: sessionmaker[Session], gateway: Gateway,
     for item_id in ids:
         if ctx.calls >= max_calls:
             break
-        if policy.local_quiet_now(settings, clock.now()):  # a batch never runs into quiet hours
+        if policy.local_quiet_now(settings, clock.now()) and policy.quiet_blocks(settings, origin):
+            # an automatic batch never runs into quiet hours
             out.status, out.message = "quiet_hours", policy.MESSAGES["quiet_hours"]
             break
         with session_scope(sm) as s:

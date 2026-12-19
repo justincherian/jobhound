@@ -45,12 +45,26 @@ async def test_batch_stops_when_clock_crosses_midnight(migrated, sm, mock):
     g = Gateway(migrated.model_copy(update={"llm_api_key": SecretStr("k")}), clock=clock)
     pid = _seed(sm, 6)
     match_profile(sm, migrated, FakeEmbedder(), pid, now=clock.now())
-    res = await drain(migrated, sm, g, clock, origin="user")
+    res = await drain(migrated, sm, g, clock, origin="auto")
     assert res.status == "quiet_hours"
     assert gw.chat_calls == 3  # 23:58:00, 23:58:50, 23:59:40; the 4th would leave at 00:00:30
     with session_scope(sm) as s:
         assert s.scalar(select(LlmQueue).where(LlmQueue.status == "queued").limit(1)) is not None
     await g.aclose()
+
+
+async def test_gateway_chat_allows_click_in_quiet_hours_unless_disabled(migrated, mock):
+    clock = FakeClock(dt.datetime(2026, 12, 22, 10, 0))  # 02:00 PST
+    gw = FakeGateway(clock).install(mock)
+    g = Gateway(migrated, clock=clock)
+    await g.chat([{"role": "user", "content": "x"}], origin="user")
+    assert gw.chat_calls == 1
+    off = Gateway(migrated.model_copy(update={"llm_user_actions_in_quiet_hours": False}), clock=clock)
+    with pytest.raises(GatewayUnavailable):
+        await off.chat([{"role": "user", "content": "x"}], origin="user")
+    assert gw.chat_calls == 1
+    await g.aclose()
+    await off.aclose()
 
 
 async def test_gateway_chat_refuses_in_quiet_hours(migrated, mock):
