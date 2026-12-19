@@ -1,0 +1,23 @@
+[Unit]
+Description=JobHound (local job scraper, matcher and application assistant)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=jobhound
+EnvironmentFile=/etc/jobhound/jobhound.env
+Environment=JOBHOUND_DATA_DIR=/var/lib/jobhound
+Environment=HOME=/var/lib/jobhound/home
+WorkingDirectory=/var/lib/jobhound
+ExecStart=/opt/jobhound/.venv/bin/jobhound serve
+Restart=on-failure
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -44,3 +44,34 @@ def _no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _guard_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", _guard_connect_ex)
     yield
+
+
+@pytest.fixture
+def settings(tmp_path, monkeypatch):
+    """Settings isolated from any developer .env, with a temp data dir."""
+    from app.config import Settings
+
+    monkeypatch.chdir(tmp_path)  # no .env here
+    return Settings(
+        _env_file=None,
+        jobhound_data_dir=tmp_path / "data",
+        contact_email="test@example.invalid",
+        current_employer="ExampleCorp",
+    )
+
+
+@pytest.fixture
+def migrated(settings):
+    from app.db import migrate
+
+    migrate(settings)
+    return settings
+
+
+@pytest.fixture
+def sm(migrated):
+    from app.db import make_engine, make_sessionmaker
+
+    engine = make_engine(migrated)
+    yield make_sessionmaker(engine)
+    engine.dispose()
