@@ -15,3 +15,19 @@ One entry per phase (SPEC §12). Newest last.
 - `deploy/jobhound.service` (§2 hardening), `deploy/jobhound.env.example`, `deploy/install.sh` skeleton.
 - Acceptance: `jobhound migrate` twice → `0001` both times (idempotent); `jobhound serve --host 127.0.0.1` → `/health` 200 (checked with curl, then stopped).
 - `uv run pytest`: 12 passed.
+
+## P2 Politeness layer (2026-12-19)
+- `app/fetch/`: `limits.py` (§4 constants), `clock.py` (real + fake), `cache.py` (disk, 24 h, conditional), `blocks.py`, `breaker.py` (DB-persisted), `budget.py` (from fetch_log, local day), `fetcher.py` (`Fetcher.get`), `provider.py` (`ScrapeProvider` stub), `errors.py`.
+- Tests (mock clock, respx), covering:
+  - jittered delays (ATS/watchlist 1.5–3.5 s, aggregator 4–8 s)
+  - concurrency: per domain 1, global 3
+  - budgets: the 61st aggregator request and the 21st watchlist request are refused; reset on the next local day
+  - breaker: 2 blocks pause the domain for 24 h; 3 pauses in 7 days disable the source and raise an alert; a success resets the count
+  - cache: 24 h TTL, ETag/304 revalidation, POST cached by body
+  - robots.txt: disallow is skipped and logged; fetched once a day; 5xx skips the domain
+  - blocks: all captcha markers, none retried; a JSON "captcha" isn't a block
+  - backoff: Retry-After honored; 60/300/1800 s then stop
+  - login/challenge redirects are blocks; cross-domain redirects go through the policy
+  - fixed UA, kill switch (env and UI), config can't raise limits
+  - httpx-import guard
+- `uv run pytest`: 53 passed.

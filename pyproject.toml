@@ -41,4 +41,5 @@ markers = [
     "system: needs system binaries (soffice, pdftoppm); runs in CT 110, skipped when missing",
 ]
 asyncio_mode = "auto"
+filterwarnings = ["ignore::DeprecationWarning:fastapi.testclient", "ignore:Using `httpx` with `starlette.testclient`"]
 asyncio_default_fixture_loop_scope = "function"
