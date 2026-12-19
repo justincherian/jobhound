@@ -174,3 +174,16 @@ Known tradeoff: the allowlist makes tailoring stricter. A rephrase that uses a w
 - **Seed:** the §16 YAML format plus optional keys (`must_have`, `max_age_days`, `remote_types`, `schedule_cron`, `enabled`, and a top-level `indeed`). The round trip is lossless. `<CURRENT_EMPLOYER>` ↔ CURRENT_EMPLOYER, so the real name never lands in an export. Watchlist companies with a known ATS (given in the seed or detected) get an ATS source; others get a `watchlist_html` source. `deploy/seed.yaml` carries the §11 profiles and starter watchlist. Its careers URLs are well-known public pages **not verified from CT 102**; `jobhound detect-ats` (CT 110) resolves them, and unresolved ones are shown on Companies. Slugs are never guessed.
 - **Stats:** the §16 field list minus `active_days` (comparison dropped). `test_count` = number of `test_*` functions in `tests/`.
 - **Settings "Test endpoint"** calls only `/_gw/health` and `/v1/models`, neither of which wakes Ryzenous. Scoring weights are shown and set in the env file.
+
+## P9 (polish)
+- **record-fixtures** wraps the Fetcher (robots, budgets, delays and cache all still apply) with a hard request cap (default 5, max 20). Each response body is saved under `{data_dir}/recorded/<source>/` inside the CT, plus an `index.json` (file, status, bytes, kind). The summary carries counts, statuses, bytes and domain only. robots.txt is budgeted but not recorded.
+- **fixture-diff** compares shapes only. For JSON APIs, it reports key paths missing from the recorded responses or extra in them, against the synthetic fixture. For HTML sources (Indeed, watchlist), it reports which parsed fields come out non-empty. Exit code 3 if anything is missing. No values are ever printed.
+- **install.sh** is idempotent and run as root in CT 110:
+  - it checks the D3 apt packages (it never installs them)
+  - installs uv 0.13.12, sha256-pinned like in CT 102
+  - runs `uv sync --frozen --no-dev` into `/opt/jobhound/.venv`, using system Python and no Python downloads
+  - creates `/etc/jobhound` (700) and the env file (600, from the example) only if missing
+  - installs the unit and the `/usr/local/bin/jobhound` wrapper, then enables and starts the service and waits for `/health`; `--no-start` skips that
+- **CLI wrapper** (`deploy/jobhound-cli`): `systemd-run` with the same sandbox as the service, `DynamicUser=yes` with the **same `User=jobhound`** as the unit, so both share one UID (two different dynamic users would fight over `/var/lib/jobhound`). Env from the env file. This is what `pct exec 110 -- jobhound … --summary-json` runs; it never runs as root.
+- **`HF_HOME=/var/lib/jobhound/hf`** in the unit and the wrapper: a writable cache for fastembed/huggingface under `ProtectSystem=strict`.
+- **shellcheck:** auto mode blocked downloading a shellcheck binary in CT 102, so `deploy/install.sh` and `deploy/jobhound-cli` are checked with `bash -n` only so far. shellcheck is still to run, either in CT 102 by Justin or in CT 110 at D3 (`apt-get install shellcheck`).

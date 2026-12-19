@@ -6,10 +6,12 @@ Wants=network-online.target
 [Service]
 Type=simple
 DynamicUser=yes
+User=jobhound
 StateDirectory=jobhound
 EnvironmentFile=/etc/jobhound/jobhound.env
 Environment=JOBHOUND_DATA_DIR=/var/lib/jobhound
 Environment=HOME=/var/lib/jobhound/home
+Environment=HF_HOME=/var/lib/jobhound/hf
 WorkingDirectory=/var/lib/jobhound
 ExecStart=/opt/jobhound/.venv/bin/jobhound serve
 Restart=on-failure

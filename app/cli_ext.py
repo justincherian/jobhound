@@ -129,3 +129,38 @@ def cmd_detect(args: argparse.Namespace, settings: Settings) -> int:
 
     emit(asyncio.run(go()), args.summary_json)
     return 0
+
+
+# ------------------------------------------------------------------ fixtures (P9, used in §15 D4)
+def _rec_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("source", choices=["greenhouse", "lever", "ashby", "workday", "indeed", "watchlist_html"])
+    p.add_argument("--param", action="append", default=[], metavar="KEY=VALUE",
+                   help="adapter params, e.g. slug=acme, host=x.wd1.myworkdayjobs.com, site=External, "
+                        "careers_url=https://..., queries=lidar")
+    p.add_argument("--max-requests", type=int, default=5)
+
+
+@register("record-fixtures", "save live responses for one source inside this CT (<= 5 requests by default)", _rec_args)
+def cmd_record(args: argparse.Namespace, settings: Settings) -> int:
+    from app.fixtures_tool import record
+
+    params: dict[str, Any] = {}
+    for kv in args.param:
+        k, _, v = kv.partition("=")
+        params[k] = [x for x in v.split(",") if x] if k == "queries" else v
+    sm = _runtime(settings)
+    emit(asyncio.run(record(settings, sm, args.source, params, cap=args.max_requests)), args.summary_json)
+    return 0
+
+
+def _diff_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("source", choices=["greenhouse", "lever", "ashby", "workday", "indeed", "watchlist_html"])
+
+
+@register("fixture-diff", "compare recorded response shapes with the synthetic fixtures (field paths only)", _diff_args)
+def cmd_diff(args: argparse.Namespace, settings: Settings) -> int:
+    from app.fixtures_tool import diff
+
+    res = diff(settings, args.source)
+    emit(res, args.summary_json)
+    return 0 if not res.get("differs") else 3

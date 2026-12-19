@@ -99,8 +99,6 @@ def _load_extensions() -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     _load_extensions()
-    for name in ("run-profile", "score-now", "record-fixtures", "fixture-diff"):
-        COMMANDS.setdefault(name, (_not_yet(name), None, "(not implemented yet)"))
     parser = argparse.ArgumentParser(prog="jobhound", description="Local job scraper, matcher and application assistant")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, (fn, configure, help_) in sorted(COMMANDS.items()):

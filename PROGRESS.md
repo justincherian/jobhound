@@ -104,3 +104,14 @@ One entry per phase (SPEC §12). Newest last.
   - `stats` has exactly the spec fields (`active_days` dropped with the comparison)
 - `serve` smoke test on 127.0.0.1: `/health`, `/` and `/profiles` 200; scheduler jobs persisted; clean shutdown.
 - `uv run pytest`: 324 passed, 2 skipped (system).
+
+## P9 Polish (2026-12-19)
+- `app/fixtures_tool.py` + CLI `record-fixtures` / `fixture-diff` (for §15 D4).
+- `deploy/install.sh` (full, idempotent), `deploy/jobhound-cli` (sandboxed CLI wrapper), unit gets `User=jobhound` + `HF_HOME`.
+- README: architecture, config table, CLI, deploy summary, backup/restore, adding companies, layout.
+- Acceptance: a fresh clone into a new folder → `uv sync` → `uv run pytest` 330 passed, 2 skipped → `jobhound serve` on 127.0.0.1 → `/health` 200, following the README alone. `bash -n` is clean on both scripts. **shellcheck not run yet** (auto mode blocked fetching it; see DECISIONS).
+- `uv run pytest`: 330 passed, 2 skipped (system).
+
+## Build status
+- P0–P9 done on `claude-build`. Both subagent guardrail reviews (after P5 and after P7) are resolved; findings and fixes are in DECISIONS.md.
+- Next: SPEC §15 D1/D2 for CT 110, which waits for Justin's go-ahead.

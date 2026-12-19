@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# /usr/local/bin/jobhound: run the JobHound CLI with the service's identity, sandbox and env
+# (DynamicUser with the same User=jobhound, so both share one UID; StateDirectory=/var/lib/jobhound, /etc/jobhound/jobhound.env), never as root.
+# Used for `pct exec 110 -- jobhound <command> --summary-json` (SPEC §15 D4).
+set -euo pipefail
+exec systemd-run --quiet --pipe --wait --collect \
+  -p DynamicUser=yes -p User=jobhound -p StateDirectory=jobhound -p EnvironmentFile=/etc/jobhound/jobhound.env \
+  -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p NoNewPrivileges=yes \
+  -p WorkingDirectory=/var/lib/jobhound \
+  -E JOBHOUND_DATA_DIR=/var/lib/jobhound -E HOME=/var/lib/jobhound/home -E HF_HOME=/var/lib/jobhound/hf \
+  /opt/jobhound/.venv/bin/jobhound "$@"
