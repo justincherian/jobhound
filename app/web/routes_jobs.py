@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.db import session_scope
 from app.letters.generate import TONES, render_letter, save_user_edit
-from app.models import Company, CoverLetter, Job, JobSource, LlmQueue, Match, Resume, ResumeVersion, SearchProfile
+from app.models import Company, CoverLetter, Job, JobSource, LlmQueue, Match, Resume, ResumeVersion, RunLog, SearchProfile
 from app.pipeline.matching import enqueue, rank_value
 from app.resume import tailor as T
 from app.web.common import render, rt
@@ -30,11 +30,13 @@ def _go(url: str, msg: str | None = None) -> RedirectResponse:
 
 
 def job_rows(s, settings, *, profile_id=None, status=None, q=None, remote=None, min_score=None, sort="rank",
-             include_closed=False, limit=500):
+             include_closed=False, limit=500, since=None):
     ms = list(s.scalars(select(Match).where(Match.profile_id == profile_id) if profile_id else select(Match)))
     best: dict[int, tuple[float, Match]] = {}
     for m in ms:
         if not m.passed_filters:
+            continue
+        if since is not None and (m.created_at is None or m.created_at < since):
             continue
         r = rank_value(m, settings)
         if m.job_id not in best or r > best[m.job_id][0]:
@@ -66,17 +68,48 @@ def job_rows(s, settings, *, profile_id=None, status=None, q=None, remote=None, 
     return rows[:limit]
 
 
+def _int(v: str | None) -> int | None:
+    try:
+        return int(v) if v not in (None, "") else None
+    except ValueError:
+        return None
+
+
+def _float(v: str | None) -> float | None:
+    try:
+        return float(v) if v not in (None, "") else None
+    except ValueError:
+        return None
+
+
+def _since(v: str | None):
+    import datetime as dt
+
+    try:
+        return dt.datetime.fromisoformat(v) if v else None
+    except ValueError:
+        return None
+
+
 @router.get("/jobs")
-def jobs(request: Request, profile: int | None = None, status: str | None = None, q: str | None = None,
-         remote: str | None = None, min_score: float | None = None, sort: str = "rank"):
+def jobs(request: Request, profile: str | None = None, status: str | None = None, q: str | None = None,
+         remote: str | None = None, min_score: str | None = None, sort: str = "rank", since: str | None = None):
+    """Query params arrive as strings: an empty filter box is ignored, never an error."""
     r = rt(request)
+    pid, ms, since_dt = _int(profile), _float(min_score), _since(since)
     with session_scope(r.sm) as s:
-        rows = job_rows(s, r.settings, profile_id=profile, status=status or None, q=q, remote=remote or None,
-                        min_score=min_score, sort=sort)
-        profiles = list(s.scalars(select(SearchProfile).order_by(SearchProfile.id)))
+        rows = job_rows(s, r.settings, profile_id=pid, status=status or None, q=q, remote=remote or None,
+                        min_score=ms, sort=sort if sort in ("rank", "score", "posted", "company", "title") else "rank",
+                        since=since_dt)
+        profiles = list(s.scalars(select(SearchProfile).order_by(SearchProfile.temporary, SearchProfile.id)))
+        names = {p.id: p.name for p in profiles}
+        searches = [{"run": x, "profile": names.get(x.profile_id, f"profile {x.profile_id}")}
+                    for x in s.scalars(select(RunLog).where(RunLog.kind == "profile").order_by(RunLog.id.desc()).limit(8))]
+        active = next((p for p in profiles if p.id == pid), None)
     return render(request, "jobs.html", {"title": "Jobs", "rows": rows, "profiles": profiles, "statuses": STATUSES,
-                                         "f": {"profile": profile, "status": status, "q": q or "", "remote": remote,
-                                               "min_score": min_score, "sort": sort}})
+                                         "searches": searches, "active": active, "since": since_dt,
+                                         "f": {"profile": pid, "status": status, "q": q or "", "remote": remote,
+                                               "min_score": ms, "sort": sort, "since": since or ""}})
 
 
 @router.get("/jobs/{jid}")

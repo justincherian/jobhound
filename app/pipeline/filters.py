@@ -1,7 +1,7 @@
 """Per-profile hard filters, applied before the LLM (SPEC §6).
 
 profile.filters:  locations[], remote_ok, remote_types[], salary_floor, seniority[], max_age_days
-profile.keywords: titles[], must_have[] (any), exclude[]
+profile.keywords: titles[] (the job title must match one), must_have[] (any), exclude[]
 Excluded companies: company.excluded, plus CURRENT_EMPLOYER from settings.
 Unknowns never reject: they add a note (salary_unknown, location_unknown, seniority_unknown).
 """
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.models import Company, Job
-from app.pipeline.normalize import basic_norm, norm_company, parse_location
+from app.pipeline.normalize import basic_norm, norm_company, norm_title, parse_location
 from app.pipeline.prefilter import expand_keyword, location_rule, phrase_in
 
 
@@ -27,6 +27,10 @@ class FilterResult:
 def apply_filters(job: Job, company: Company | None, filters: dict[str, Any], keywords: dict[str, Any], *,
                   excluded_names: set[str], now: dt.datetime) -> FilterResult:
     r = FilterResult(passed=True)
+    # title keywords: a job belongs to a profile only if its title matches one of them (as at scrape time)
+    titles = [e for kw in keywords.get("titles") or [] for e in expand_keyword(kw)]
+    if titles and not any(phrase_in(k, norm_title(job.title)) for k in titles):
+        r.reasons.append("title")
     # excluded companies
     cname = norm_company(company.name) if company else ""
     if company is not None and (company.excluded or cname in excluded_names):

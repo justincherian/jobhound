@@ -2,9 +2,25 @@
 {% import "_ui.html" as ui %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Jobs</h1><p class="subtitle">{{ rows|length }} {{ 'match' if rows|length == 1 else 'matches' }}, best first.</p></div>
+  <div><h1>{{ active.name if active else 'Jobs' }}</h1>
+    <p class="subtitle">{{ rows|length }} {{ 'match' if rows|length == 1 else 'matches' }}{% if since %} found since {{ since.strftime('%b %-d, %H:%M') }} UTC{% endif %}{% if not active %} across all profiles{% endif %}, best first.</p></div>
+  {% if active or since %}<a class="btn" href="/jobs">Show all jobs</a>{% endif %}
 </div>
+{% if searches %}
+<div class="card tight">
+  <div class="card-head" style="margin-bottom:8px"><h3>Searches</h3><span class="faint small">each run, newest first; click to see what it matched</span></div>
+  <div class="chips">
+    {% for x in searches %}{% set run = x.run %}
+    <a class="badge {{ 'accent' if active and active.id == run.profile_id and f.since and f.since.startswith(run.started_at.isoformat()[:19]) else '' }}" style="padding:5px 11px;font-size:12.5px"
+       href="/jobs?profile={{ run.profile_id }}&since={{ run.started_at.isoformat() }}">
+      {{ x.profile }} · {{ run.started_at.strftime('%b %-d %H:%M') }} · {{ run.jobs_fetched }} found, {{ run.jobs_new }} new{% if run.status == 'running' %} · running{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 <form method="get" class="toolbar">
+  {% if f.since %}<input type="hidden" name="since" value="{{ f.since }}">{% endif %}
   <label class="search" style="margin:0">{{ ui.icon('search') }}<input name="q" placeholder="Search title or company" value="{{ f.q }}" aria-label="Search"></label>
   <select name="profile" aria-label="Profile"><option value="">All profiles</option>{% for p in profiles %}<option value="{{ p.id }}" {% if f.profile == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
   <select name="status" aria-label="Status"><option value="">Open</option>{% for s in statuses %}<option value="{{ s }}" {% if f.status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}</select>

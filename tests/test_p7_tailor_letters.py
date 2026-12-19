@@ -319,3 +319,83 @@ def test_job_detail_escapes_posting_html(client, sm):
                   description_text="<img src=x onerror=alert(1)>"))
     r = client.get("/jobs/1")
     assert "<script>alert(1)</script>" not in r.text and "&lt;img" in r.text
+
+
+# ------------------------------------------------------------------ jobs page filters (D4 feedback)
+def test_jobs_page_ignores_empty_filter_fields(client, migrated, sm, seeded):
+    r = client.get("/jobs?q=&profile=&status=&remote=&min_score=&sort=rank")
+    assert r.status_code == 200
+    assert client.get("/jobs?profile=abc&min_score=xyz&sort=bogus").status_code == 200
+
+
+def test_profiles_only_match_their_title_keywords(migrated, sm, seeded):
+    from app.timeutil import utcnow
+
+    with session_scope(sm) as s:
+        a = SearchProfile(name="Perception", keywords={"titles": ["perception engineer"]}, filters={})
+        b = SearchProfile(name="Chassis", keywords={"titles": ["brake systems"]}, filters={})
+        s.add_all([a, b])
+        s.flush()
+        aid, bid = a.id, b.id
+    match_profile(sm, migrated, FakeEmbedder(), aid, now=utcnow())
+    match_profile(sm, migrated, FakeEmbedder(), bid, now=utcnow())
+    with session_scope(sm) as s:
+        assert s.get(Match, (seeded["job_id"], aid)).passed_filters is True
+        mb = s.get(Match, (seeded["job_id"], bid))
+        assert mb.passed_filters is False and "title" in mb.filter_notes
+        from app.models import LlmQueue
+
+        queued = [i.payload for i in s.scalars(select(LlmQueue).where(LlmQueue.status == "queued"))]
+        assert {"job_id": seeded["job_id"], "profile_id": aid} in queued
+        assert {"job_id": seeded["job_id"], "profile_id": bid} not in queued
+
+
+def test_stale_queued_scoring_is_cancelled(migrated, sm, seeded):
+    from app.models import LlmQueue
+    from app.timeutil import utcnow
+
+    with session_scope(sm) as s:
+        p = SearchProfile(name="Chassis", keywords={"titles": ["brake systems"]}, filters={})
+        s.add(p)
+        s.flush()
+        pid = p.id
+        s.add(LlmQueue(kind="score", payload={"job_id": seeded["job_id"], "profile_id": pid}, status="queued"))
+    st = match_profile(sm, migrated, FakeEmbedder(), pid, now=utcnow())
+    assert st.cancelled == 1
+
+
+def test_jobs_since_filter_and_searches_panel(client, migrated, sm, seeded):
+    import datetime as dt
+
+    from app.models import RunLog
+    from app.timeutil import utcnow
+
+    with session_scope(sm) as s:
+        p = SearchProfile(name="Quick search: Alex #1", keywords={"titles": ["perception engineer"]}, filters={},
+                          temporary=True)
+        s.add(p)
+        s.flush()
+        pid = p.id
+        s.add(RunLog(kind="profile", profile_id=pid, trigger="manual", started_at=utcnow() - dt.timedelta(minutes=5),
+                     finished_at=utcnow(), status="ok", jobs_fetched=3, jobs_new=1))
+    match_profile(sm, migrated, FakeEmbedder(), pid, now=utcnow())
+    page = client.get("/jobs").text
+    assert "Searches" in page and "Quick search: Alex #1" in page and "3 found, 1 new" in page
+    future = (utcnow() + dt.timedelta(hours=1)).isoformat()
+    assert "Senior Perception Engineer" not in client.get(f"/jobs?profile={pid}&since={future}").text
+    past = (utcnow() - dt.timedelta(hours=1)).isoformat()
+    assert "Senior Perception Engineer" in client.get(f"/jobs?profile={pid}&since={past}").text
+
+
+async def test_profile_run_refused_while_one_is_running(migrated, sm, fetcher):
+    from app.models import RunLog
+    from app.services import run_profile
+
+    with session_scope(sm) as s:
+        p = SearchProfile(name="P", keywords={"titles": ["x"]}, filters={})
+        s.add(p)
+        s.flush()
+        s.add(RunLog(kind="profile", profile_id=p.id, trigger="manual", started_at=fetcher.clock.now(), status="running"))
+        pid = p.id
+    res = await run_profile(migrated, sm, fetcher, FakeEmbedder(), pid)
+    assert res["status"] == "already_running"

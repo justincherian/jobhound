@@ -96,6 +96,7 @@ class MatchStats:
     passed_filters: int = 0
     queued_for_llm: int = 0
     suspicious: int = 0
+    cancelled: int = 0
     reasons: dict[str, int] = field(default_factory=dict)
 
 
@@ -160,6 +161,14 @@ def match_profile(sm: sessionmaker[Session], settings: Settings, embedder: Embed
                 if score is not None and m.status not in CLOSED_STATUSES:
                     candidates.append((score, m))
         s.flush()
+        # drop queued scoring for jobs that no longer pass this profile's filters
+        unwanted = {(m.job_id, m.profile_id) for m in s.scalars(select(Match).where(
+            Match.profile_id == profile.id, Match.passed_filters.is_(False), Match.llm_score.is_(None)))}
+        if unwanted:
+            for it in s.scalars(select(LlmQueue).where(LlmQueue.kind == "score", LlmQueue.status == "queued")):
+                if (it.payload.get("job_id"), it.payload.get("profile_id")) in unwanted:
+                    it.status, it.last_error = "cancelled", "no_longer_matches_profile"
+                    st.cancelled += 1
         if queue_llm and resume is not None:
             candidates.sort(key=lambda x: x[0], reverse=True)
             chosen = [m for i, (sc, m) in enumerate(candidates)

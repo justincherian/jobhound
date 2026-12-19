@@ -210,3 +210,9 @@ Known tradeoff: the allowlist makes tailoring stricter. A rephrase that uses a w
 
   Behavior, routes and form fields are unchanged; all tests pass.
 - **Not visually verified from CT 102:** a headless Chromium assembled in scratch (Playwright + `apt-get download`ed libraries, no system install) rendered the dashboard once, then crashed or hung on other pages. That's an environment limitation; Justin reviews in his own browser on CT 110.
+
+## D4 feedback fixes (Justin, 2026-12-20)
+- **Jobs page crash:** empty filter boxes are sent as `""`, and FastAPI rejected `min_score=""` and `profile=""`. All query params are now parsed leniently: empty or invalid values are ignored.
+- **Profiles now separate jobs.** Title keywords used to gate only scraping, so after ingest every profile matched every job on location/seniority alone. Every profile's Jobs view was the same list, and scoring was queued for every (job, profile) pair (36 items for 12 jobs). Now the hard filters include the title rule (`title` reason): a job belongs to a profile only if its title matches one of the profile's keywords. Queued scoring for pairs that no longer pass is cancelled (`cancelled`, `no_longer_matches_profile`). `jobhound rematch` re-applies filters to stored jobs.
+- **Searches over time:** the Jobs page has a "Searches" panel with the last 8 profile runs (scheduled, Run now, and resume "Find jobs" quick searches): time, found and new counts. Each links to `/jobs?profile=<id>&since=<run start>`, which shows the matches that profile first got at or after that run. The page header says which profile and time window are shown.
+- **No duplicate runs:** a profile run is refused (`already_running`) while another run of the same profile started within the hour is still running. The resume "Find jobs" search had been started twice, 43 s apart.

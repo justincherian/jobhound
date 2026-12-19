@@ -41,6 +41,14 @@ async def run_profile(settings: Settings, sm: sessionmaker[Session], fetcher: Fe
         profile = s.get(SearchProfile, profile_id)
         if profile is None:
             return {"profile_id": profile_id, "status": "missing"}
+        # one run per profile at a time (a double click or a second process must not start a second scrape)
+        import datetime as _dt
+
+        recent = fetcher.clock.now() - _dt.timedelta(hours=1)
+        running = s.scalars(select(RunLog).where(RunLog.kind == "profile", RunLog.profile_id == profile_id,
+                                                 RunLog.status == "running", RunLog.started_at >= recent)).first()
+        if running is not None:
+            return {"profile_id": profile_id, "status": "already_running", "run_id": running.id}
         prefilter = build_prefilter([profile])
         sources = [(x.id, x.type) for x in _sources_for(s) if source_types is None or x.type in source_types]
         indeed_q = indeed_query_for(profile)

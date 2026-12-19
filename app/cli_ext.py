@@ -164,3 +164,25 @@ def cmd_diff(args: argparse.Namespace, settings: Settings) -> int:
     res = diff(settings, args.source)
     emit(res, args.summary_json)
     return 0 if not res.get("differs") else 3
+
+
+# ------------------------------------------------------------------ rematch
+@register("rematch", "re-apply every profile's filters to the stored jobs (no network, no LLM)")
+def cmd_rematch(args: argparse.Namespace, settings: Settings) -> int:
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.embed.local import get_embedder
+    from app.fetch.clock import RealClock
+    from app.models import SearchProfile
+    from app.pipeline.matching import match_profile
+
+    sm = _runtime(settings)
+    with session_scope(sm) as s:
+        pids = [p.id for p in s.scalars(select(SearchProfile))]
+    out = {}
+    for pid in pids:
+        st = match_profile(sm, settings, get_embedder(settings), pid, now=RealClock().now())
+        out[pid] = {"passed_filters": st.passed_filters, "queued_for_llm": st.queued_for_llm, "cancelled": st.cancelled}
+    emit({"profiles": out}, args.summary_json)
+    return 0
