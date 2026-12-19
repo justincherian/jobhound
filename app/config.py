@@ -10,7 +10,6 @@ from __future__ import annotations
 import datetime as dt
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -58,9 +57,6 @@ class Settings(BaseSettings):
     budget_watchlist_per_day: int | None = None
     global_concurrency: int | None = None
     cache_ttl_hours: float | None = None
-
-    # --- comparison (§16) ---
-    compare_active_days: Literal["odd", "even", "all"] = "all"
 
     # --- embeddings / scoring (§6) ---
     embed_model: str = "BAAI/bge-small-en-v1.5"

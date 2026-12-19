@@ -30,7 +30,6 @@ def _config(s: Settings) -> dict[str, Any]:
         "ok": not placeholders,
         "placeholders_unset": placeholders,
         "llm_api_key_set": bool(s.llm_api_key.get_secret_value()),
-        "compare_active_days": s.compare_active_days,
         "scraping_enabled": s.scraping_enabled,
         "smtp_configured": s.smtp_configured,
     }

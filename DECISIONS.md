@@ -68,3 +68,10 @@ Where SPEC.md was ambiguous, the simpler option was picked and written down here
 - **Rank:** `RANK_LLM_WEIGHT * llm_score + RANK_EMBED_WEIGHT * embed_score` (0.7 / 30, from config). Unscored jobs use 100 × embed_score as the llm estimate so they sort among scored ones; the UI badges them "not yet scored".
 - **Hard filters never reject on unknowns** (salary, location, seniority): they add notes. Must-have = any phrase in title + description; exclude = any phrase in title + description; excluded companies = `company.excluded` + `CURRENT_EMPLOYER`.
 - **Profile runs** use every enabled source with that profile's pre-filter. An Indeed source without configured `queries` uses one OR query built from the profile's first 8 title keywords for that run (not persisted). After scraping, every enabled profile is re-matched (embedding cache makes that cheap); no LLM calls happen during a scrape.
+
+## Scope change 2026-12-19: Claude Code only
+- **Justin dropped the Hermes build and the comparison.** This is the only build; it deploys to **CT 110 `jobhound-c` at `192.168.8.229`**. There is no CT 109 (`.219`), no alternating days, no head-to-head, and no daily comparison CSV.
+- SPEC.md is amended on `claude-build` (§1 deploy target, §2 scheduler, §12 P8, §14, §15 single container, §16 rewritten as "Metrics and seed data"). CLAUDE.md and README are amended to match. `main` is untouched.
+- **Removed:** the `COMPARE_ACTIVE_DAYS` setting (code, env example, check output) and the planned `import-jobs`/`export-jobs` common format.
+- **Kept, because they're useful on their own:** `import-seed`/`export-seed` (the §16 YAML format, lossless) and `jobhound stats --since … --summary-json` with the §16 field list minus `active_days`.
+- `SPEC-hermes.md` stays in the repo, marked unused in README; deleting it is Justin's call. The remote `hermes-build` branch (at 3efa0f3) is left alone.
