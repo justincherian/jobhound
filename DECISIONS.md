@@ -254,3 +254,7 @@ Known tradeoff: the allowlist makes tailoring stricter. A rephrase that uses a w
 - **Delete a search profile:** removes the profile and its matches, and cancels its queued/running LLM items (`cancelled`, `deleted_by_user`). Jobs stay, because other searches may share them; the scheduler re-syncs.
 - **Delete a resume (person):** removes the resume, its versions, its cover letters (by `meta.resume_id` or version), its linked profiles and their matches, its stored profile suggestion, its queued LLM items, its uploaded file and its renders. If it was the default, the next resume in order becomes the default. Jobs stay.
 - Both ask for confirmation in the browser, naming what will be removed (counts and search names); the flash message reports what was deleted. Run logs keep their profile ids, for history.
+
+## LLM model pinned (another ops session, Justin-approved, 2026-12-19 ~19:25 PST)
+- Ryzenous :8080 moved from llama-server to llama-swap (several models, listed alphabetically), so `LLM_MODEL=auto` would have picked the first id (Gemma). CT 110's env file now names the model: `LLM_MODEL='E:\models\qwen4-uncensored\OpenUncensored_Qwen4-35B-A3B-Uncensored-Q3_K_M.gguf'`, quoted because systemd strips unquoted backslashes (srt3-docs doc 17, change 11; backup `jobhound.env.bak-20261219-prellamaswap`). Verified 2026-12-20: the value survived every redeploy (`install.sh` never rewrites an existing env file), and the gateway's `/v1/models` offers exactly that id.
+- The env example now defaults to `LLM_MODEL=qwen4-uncensored` with a note, instead of `auto`.
