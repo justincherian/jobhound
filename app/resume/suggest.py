@@ -86,8 +86,7 @@ def default_resume_id(s: Session) -> int | None:
 
 
 def people(s: Session) -> list[Resume]:
-    return list(s.scalars(select(Resume).where(Resume.master.is_not(None)).order_by(Resume.is_default.desc(),
-                                                                                    Resume.id)))
+    return list(s.scalars(select(Resume).where(Resume.master.is_not(None)).order_by(Resume.position, Resume.id)))
 
 
 def person_profile_ids(s: Session, rid: int) -> set[int]:
@@ -102,5 +101,5 @@ def person_profile_ids(s: Session, rid: int) -> set[int]:
 
 def person_profiles(s: Session, rid: int, *, include_temporary: bool = False) -> list[SearchProfile]:
     ids = person_profile_ids(s, rid)
-    return [p for p in s.scalars(select(SearchProfile).order_by(SearchProfile.id))
+    return [p for p in s.scalars(select(SearchProfile).order_by(SearchProfile.position, SearchProfile.id))
             if p.id in ids and (include_temporary or not p.temporary)]

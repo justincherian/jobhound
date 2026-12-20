@@ -30,8 +30,37 @@ def _go(url: str, msg: str | None = None) -> RedirectResponse:
 @router.get("/resumes")
 def resumes(request: Request):
     with session_scope(rt(request).sm) as s:
-        items = list(s.scalars(select(Resume).order_by(Resume.id.desc())))
-    return render(request, "resumes.html", {"title": "Resumes", "resumes": items})
+        from app.manage import resume_impact
+
+        items = list(s.scalars(select(Resume).order_by(Resume.position, Resume.id)))
+        impact = {r.id: resume_impact(s, r.id) for r in items}
+    return render(request, "resumes.html", {"title": "Resumes", "resumes": items, "impact": impact})
+
+
+@router.post("/resumes/{rid}/move")
+def move_resume(request: Request, rid: int, dir: str = Form("up")):
+    from app.manage import move
+
+    move(rt(request).sm, Resume, rid, "down" if dir == "down" else "up")
+    return _go("/resumes")
+
+
+@router.post("/resumes/{rid}/delete")
+def delete_resume(request: Request, rid: int):
+    from app.manage import delete_resume as _delete
+
+    r = rt(request)
+    with session_scope(r.sm) as s:
+        res = s.get(Resume, rid)
+        label = res.label if res else "Resume"
+    out = _delete(r.settings, r.sm, rid)
+    sch = getattr(request.app.state, "scheduler", None)
+    if sch:
+        sch.sync()
+    if not out.get("deleted"):
+        return _go("/resumes", "Already deleted")
+    return _go("/resumes", f"Deleted {label}: {out['profiles']} search(es), {out['versions']} version(s), "
+                           f"{out['letters']} cover letter(s)")
 
 
 @router.post("/resumes/upload")

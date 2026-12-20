@@ -87,9 +87,35 @@ def kill_switch(request: Request, paused: str = Form("0")):
 @router.get("/profiles")
 def profiles(request: Request):
     with session_scope(rt(request).sm) as s:
-        ps = list(s.scalars(select(SearchProfile).order_by(SearchProfile.temporary, SearchProfile.id)))
-        resumes = list(s.scalars(select(Resume).where(Resume.master.is_not(None))))
-    return render(request, "profiles.html", {"title": "Profiles", "profiles": ps, "resumes": resumes})
+        from app.manage import profile_impact
+
+        ps = list(s.scalars(select(SearchProfile).order_by(SearchProfile.temporary, SearchProfile.position,
+                                                           SearchProfile.id)))
+        resumes = list(s.scalars(select(Resume).where(Resume.master.is_not(None)).order_by(Resume.position, Resume.id)))
+        owners = {r.id: r.label for r in resumes}
+        impact = {p.id: profile_impact(s, p.id) for p in ps}
+    return render(request, "profiles.html", {"title": "Profiles", "profiles": ps, "resumes": resumes,
+                                             "owners": owners, "impact": impact})
+
+
+@router.post("/profiles/{pid}/move")
+def profile_move(request: Request, pid: int, dir: str = Form("up")):
+    from app.manage import move
+
+    move(rt(request).sm, SearchProfile, pid, "down" if dir == "down" else "up")
+    return _go("/profiles")
+
+
+@router.post("/profiles/{pid}/delete")
+def profile_delete(request: Request, pid: int):
+    from app.manage import delete_profile
+
+    with session_scope(rt(request).sm) as s:
+        p = s.get(SearchProfile, pid)
+        name = p.name if p else "Search"
+    out = delete_profile(rt(request).sm, pid)
+    _sync_scheduler(request)
+    return _go("/profiles", f"Deleted {name}" + (f" ({out['matches']} matches removed; the jobs stay)" if out.get("matches") else ""))
 
 
 @router.post("/profiles/save")

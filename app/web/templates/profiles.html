@@ -30,10 +30,12 @@
 <div class="card">
   <div class="card-head">
     <div><h2 style="margin:0">{{ p.name }} {% if p.temporary %}<span class="badge">temporary</span>{% endif %}</h2>
-      <div class="small muted" style="margin-top:4px">{{ ((p.keywords or {}).get('titles') or [])|length }} keywords · {{ p.schedule_cron or '30 6 * * *' }}</div></div>
+      <div class="small muted" style="margin-top:4px">{% if p.resume_id and owners.get(p.resume_id) %}{{ owners[p.resume_id] }} · {% endif %}{{ ((p.keywords or {}).get('titles') or [])|length }} keywords · {{ p.schedule_cron or '30 6 * * *' }}</div></div>
     <div class="row">
+      {% if not p.temporary %}{{ ui.move_buttons('/profiles/' ~ p.id ~ '/move', loop.first, loop.last or profiles[loop.index].temporary) }}{% endif %}
       <form method="post" action="/profiles/{{ p.id }}/run" class="inline"><button>{{ ui.icon('play') }} Run now</button></form>
       {{ ui.switch('/profiles/' ~ p.id ~ '/toggle', p.enabled, 'Enabled') }}
+      {{ ui.delete_button('/profiles/' ~ p.id ~ '/delete', 'Delete the search "' ~ p.name ~ '"? Its ' ~ impact[p.id].matches ~ ' matches and any queued scoring go with it. The jobs themselves stay.') }}
     </div>
   </div>
   <details><summary class="small" style="cursor:pointer;color:var(--accent)">Edit</summary><div style="margin-top:16px">{{ pform(p) }}</div></details>

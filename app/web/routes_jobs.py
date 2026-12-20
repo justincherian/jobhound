@@ -108,7 +108,8 @@ def jobs(request: Request, profile: str | None = None, status: str | None = None
         rows = job_rows(s, r.settings, profile_id=pid, status=status or None, q=q, remote=remote or None,
                         min_score=ms, sort=sort if sort in ("rank", "score", "posted", "company", "title") else "rank",
                         since=since_dt, profile_ids=allowed)
-        profiles = [p for p in s.scalars(select(SearchProfile).order_by(SearchProfile.temporary, SearchProfile.id))
+        profiles = [p for p in s.scalars(select(SearchProfile).order_by(SearchProfile.temporary, SearchProfile.position,
+                                                                        SearchProfile.id))
                     if allowed is None or p.id in allowed]
         names = {p.id: p.name for p in profiles}
         q_runs = select(RunLog).where(RunLog.kind == "profile").order_by(RunLog.id.desc())

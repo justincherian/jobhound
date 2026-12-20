@@ -18,6 +18,9 @@
       {% if r.master %}<a class="btn small primary" href="/resumes/{{ r.id }}/profile">Job search</a><a class="btn small" href="/jobs?person={{ r.id }}">Jobs</a><a class="btn small" href="/resumes/{{ r.id }}/download.docx">DOCX</a><a class="btn small" href="/resumes/{{ r.id }}/download.pdf">PDF</a><a class="btn small" href="/resumes/{{ r.id }}/download.md">MD</a>{% endif %}
       {% if r.master and not r.is_default %}<form method="post" action="/resumes/{{ r.id }}/default" class="inline"><button class="small ghost">Make default</button></form>{% endif %}
       {{ ui.switch('/resumes/' ~ r.id ~ '/toggle', r.enabled, 'Enabled', '<input type="hidden" name="enabled" value="' ~ ('0' if r.enabled else '1') ~ '">') }}
+      {{ ui.move_buttons('/resumes/' ~ r.id ~ '/move', loop.first, loop.last) }}
+      {% set im = impact[r.id] %}
+      {{ ui.delete_button('/resumes/' ~ r.id ~ '/delete', 'Delete ' ~ r.label ~ '? This also deletes ' ~ (im.profiles|length) ~ ' search(es)' ~ ((' (' ~ im.profiles|join(', ') ~ ')') if im.profiles else '') ~ ', ' ~ im.versions ~ ' tailored version(s), ' ~ im.letters ~ ' cover letter(s) and the uploaded file. Jobs stay. This cannot be undone.') }}
     </div>
   </div>
   {% else %}<div class="list-empty"><div class="big">No resumes yet</div>Drop one above to get started.</div>{% endfor %}

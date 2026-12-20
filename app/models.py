@@ -115,6 +115,7 @@ class Resume(Base):
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(String(16), default="confirmed")  # pending_review|parsing|confirmed
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # user-chosen order
     file_kind: Mapped[str | None] = mapped_column(String(8))  # pdf|docx
     source_text: Mapped[str | None] = mapped_column(Text)  # extracted text, shown on the review screen
     draft: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # LLM parse awaiting Confirm
@@ -143,6 +144,7 @@ class SearchProfile(Base):
     schedule_cron: Mapped[str | None] = mapped_column(String(100))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     temporary: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # user-chosen order
 
 
 class Match(Base):

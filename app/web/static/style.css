@@ -327,3 +327,5 @@ pre.source { white-space: pre-wrap; word-wrap: break-word; font: 13px/1.6 var(--
 .activity.busy { color: var(--accent); background: var(--accent-soft); }
 @media (max-width: 700px) { .activity:not(.busy) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .spinner, .progress.indeterminate > i, .task-card.running, .task-icon.pop { animation: none; } }
+.icon-btn { padding: 6px 8px; } .icon-btn svg { width: 15px; height: 15px; }
+button.danger.icon-btn:hover { background: var(--red-soft); }

@@ -16,6 +16,9 @@
  'paw': '<circle cx="7" cy="9" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="17" cy="9" r="1.8"/><path d="M8 16c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5c0 1.6-1.4 2.5-4 2.5s-4-.9-4-2.5z"/>',
  'check': '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
  'pause': '<path d="M9 5v14M15 5v14"/>',
+ 'arrow_up': '<path d="M12 19V5M6 11l6-6 6 6"/>',
+ 'arrow_down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
+ 'trash': '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
  'play': '<path d="M8 5v14l11-7z"/>',
 } %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ p.get(name, '')|safe }}</svg>
 {%- endmacro %}
@@ -31,6 +34,14 @@
 
 {% macro switch(action, on, label='', extra='') -%}
 <form method="post" action="{{ action }}" class="inline">{{ extra|safe }}<button class="switch{{ ' on' if on }}" title="{{ label or ('On' if on else 'Off') }}" aria-label="{{ label or ('On' if on else 'Off') }}" aria-pressed="{{ 'true' if on else 'false' }}"></button></form>
+{%- endmacro %}
+
+{% macro move_buttons(action, first, last) -%}
+<form method="post" action="{{ action }}" class="inline"><input type="hidden" name="dir" value="up"><button class="small ghost icon-btn" title="Move up" aria-label="Move up" {% if first %}disabled{% endif %}>{{ icon('arrow_up') }}</button></form><form method="post" action="{{ action }}" class="inline"><input type="hidden" name="dir" value="down"><button class="small ghost icon-btn" title="Move down" aria-label="Move down" {% if last %}disabled{% endif %}>{{ icon('arrow_down') }}</button></form>
+{%- endmacro %}
+
+{% macro delete_button(action, question) -%}
+<form method="post" action="{{ action }}" class="inline" onsubmit="return confirm({{ question|tojson }})"><button class="small danger icon-btn" title="Delete" aria-label="Delete">{{ icon('trash') }}</button></form>
 {%- endmacro %}
 
 {% macro salary(job) -%}
